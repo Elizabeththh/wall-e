@@ -16,7 +16,7 @@ import {
   Wrench,
   Plus,
   ChevronDown,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { range, shift, states, time, hours } from './common'
 const props = defineProps({ board: Object })
 const emit = defineEmits(['date', 'select'])

@@ -11,7 +11,7 @@ import {
   RefreshCw,
   CircleCheck,
   TriangleAlert,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import Board from './Board.vue'
 import Records from './Records.vue'
 import ActionFields from './ActionFields.vue'

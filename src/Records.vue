@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Search, Plus, ShieldCheck, RefreshCw } from 'lucide-vue-next'
+import { Search, Plus, ShieldCheck, RefreshCw } from '@lucide/vue'
 import { range, stamp, states } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
 const emit = defineEmits(['open', 'refresh'])
