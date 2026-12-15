@@ -1,0 +1,222 @@
+import express from 'express'
+import { z } from 'zod'
+import { randomBytes, createHash } from 'node:crypto'
+import { transaction } from './db.js'
+
+const id = z.coerce.number().int().positive().max(2147483647)
+const level = z.number().int().min(1).max(3)
+const field = (max) => z.string().trim().min(1).max(max)
+const hash = (value) => createHash('sha256').update(value).digest('hex')
+const fail = (status, message) => {
+  throw Object.assign(new Error(message), { status })
+}
+const device = z.object({
+  name: field(60),
+  model: field(60),
+  room: field(50),
+  category: field(30),
+  specs: field(500),
+  level,
+  state: z.enum(['online', 'maintenance', 'offline']),
+})
+const booking = z.object({
+  equipment: id,
+  date: z.iso.date(),
+  start: z.number().int().min(8).max(21),
+  end: z.number().int().min(9).max(22),
+  purpose: field(200),
+  queue: z.boolean(),
+})
+const cookie = { httpOnly: true, sameSite: 'strict', secure: process.env.SECURE_COOKIE === '1' }
+
+export function createApp(pool) {
+  const app = express()
+  const api = express.Router()
+  app.use('/api', api)
+  api.use(express.json({ limit: '16kb' }))
+  api.use(async (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    if (req.method !== 'GET' && !req.is('application/json')) fail(415, '仅接受 JSON')
+    const token = req.headers.cookie?.match(/(?:^|; *)walle=([a-f0-9]{64})(?:;|$)/)?.[1]
+    if (token) {
+      req.digest = hash(token)
+      const { rows } = await pool.query(
+        `SELECT u.id,account,name,admin,
+       coalesce((SELECT max(level) FROM applications WHERE user_id=u.id AND decision='approved'
+       AND valid_until>=current_date),0) AS level,
+       (SELECT max(blocked_until) FROM violations v JOIN bookings b ON b.id=v.booking_id
+       WHERE b.user_id=u.id AND revoked_at IS NULL AND blocked_until>now()) AS blocked
+       FROM sessions s JOIN users u ON u.id=s.user_id WHERE digest=$1 AND expires_at>now()`,
+        [req.digest],
+      )
+      req.user = rows[0]
+    }
+    next()
+  })
+  api.post('/login', async (req, res) => {
+    const { account, password } = z
+      .object({ account: field(32), password: z.string().min(1).max(64) })
+      .parse(req.body)
+    const { rows } = await pool.query(
+      'SELECT id FROM users WHERE account=$1 AND password_hash=crypt($2,password_hash)',
+      [account, password],
+    )
+    if (!rows.length) fail(401, '账号或密码错误')
+    const token = randomBytes(32).toString('hex')
+    await pool.query('DELETE FROM sessions WHERE expires_at<=now() OR digest=$1', [req.digest])
+    await pool.query("INSERT INTO sessions VALUES($1,$2,now()+interval '12 hours')", [
+      hash(token),
+      rows[0].id,
+    ])
+    res.cookie('walle', token, { ...cookie, maxAge: 43200000 }).json({ ok: true })
+  })
+  api.post('/logout', async (req, res) => {
+    await pool.query('DELETE FROM sessions WHERE digest=$1', [req.digest])
+    res.clearCookie('walle', cookie).json({ ok: true })
+  })
+  api.get('/board', async (req, res) => {
+    const day = z.iso.date().optional().parse(req.query.date)
+    const {
+      rows: [clock],
+    } = await pool.query(
+      `SELECT current_date::text today,extract(hour from localtimestamp)::int AS hour,
+     coalesce($1::date,current_date+1)::text AS day,
+     coalesce($1::date,current_date+1) BETWEEN current_date AND current_date+13 AS valid`,
+      [day],
+    )
+    if (!clock.valid) fail(400, '日期超出可预约范围')
+    const { rows: equipment } = await pool.query('SELECT * FROM equipment ORDER BY id')
+    const { rows: slots } = await pool.query(
+      `SELECT equipment_id,extract(hour from starts)::int AS start,
+     extract(hour from ends)::int AS end,coalesce(user_id=$2,false) AS mine
+     FROM bookings WHERE state='confirmed' AND starts>=$1::date AND starts<$1::date+1 ORDER BY starts`,
+      [clock.day, req.user?.id],
+    )
+    res.json({ ...clock, user: req.user ?? null, equipment, slots })
+  })
+  api.use((req, res, next) => (req.user ? next() : fail(401, '请先登录')))
+  api.get('/records', async (req, res) => {
+    const uid = req.user.admin ? null : req.user.id
+    const { rows: bookings } = await pool.query(
+      `SELECT b.id,b.equipment_id,e.name,e.room,b.starts::date::text AS day,
+     extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
+     b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
+     JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
+     ORDER BY b.id DESC`,
+      [uid],
+    )
+    const { rows: applications } = await pool.query(
+      `SELECT a.*,a.valid_until::text AS expiry,u.name,u.account,r.name AS reviewer_name
+     FROM applications a JOIN users u ON u.id=a.user_id LEFT JOIN users r ON r.id=a.reviewer
+     WHERE ($1::int IS NULL OR a.user_id=$1) ORDER BY a.id DESC`,
+      [uid],
+    )
+    const { rows: violations } = await pool.query(
+      `SELECT v.*,e.name AS device,u.name,u.account,r.name AS issuer
+     FROM violations v JOIN bookings b ON b.id=v.booking_id JOIN users u ON u.id=b.user_id
+     JOIN equipment e ON e.id=b.equipment_id JOIN users r ON r.id=v.issued_by
+     WHERE ($1::int IS NULL OR b.user_id=$1) ORDER BY v.id DESC`,
+      [uid],
+    )
+    res.json({ bookings, applications, violations })
+  })
+  api.post('/bookings', async (req, res) => {
+    const b = booking.parse(req.body)
+    const { rows } = await pool.query(
+      `SELECT id,state FROM reserve($1,$2,$3::date+make_time($4,0,0),
+     $3::date+make_time($5,0,0),$6,$7)`,
+      [req.user.id, b.equipment, b.date, b.start, b.end, b.purpose, b.queue],
+    )
+    res.status(201).json(rows[0])
+  })
+  api.post('/bookings/:id/cancel', async (req, res) => {
+    await pool.query('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])
+    res.json({ ok: true })
+  })
+  api.post('/applications', async (req, res) => {
+    const a = z.object({ level, proof: field(300) }).parse(req.body)
+    await pool.query('INSERT INTO applications(user_id,level,proof) VALUES($1,$2,$3)', [
+      req.user.id,
+      a.level,
+      a.proof,
+    ])
+    res.status(201).json({ ok: true })
+  })
+  api.use('/admin', (req, res, next) => (req.user.admin ? next() : fail(403, '需要管理员权限')))
+  api.post('/admin/applications/:id', async (req, res) => {
+    const a = z
+      .object({ decision: z.enum(['approved', 'rejected']), feedback: field(200) })
+      .parse(req.body)
+    const result = await pool.query(
+      `UPDATE applications SET reviewer=$1,reviewed_at=now(),decision=$2,feedback=$3,
+     valid_until=CASE WHEN $2='approved' THEN current_date+365 END
+     WHERE id=$4 AND decision IS NULL AND user_id<>$1`,
+      [req.user.id, a.decision, a.feedback, id.parse(req.params.id)],
+    )
+    if (!result.rowCount) fail(409, '申请不存在、已处理或不能自审')
+    res.json({ ok: true })
+  })
+  api.post(['/admin/equipment', '/admin/equipment/:id'], async (req, res) => {
+    const e = device.parse(req.body)
+    const args = [e.name, e.model, e.room, e.category, e.specs, e.level, e.state]
+    const result = req.params.id
+      ? await pool.query(
+          `UPDATE equipment SET name=$1,model=$2,room=$3,category=$4,specs=$5,
+     level=$6,state=$7 WHERE id=$8`,
+          [...args, id.parse(req.params.id)],
+        )
+      : await pool.query(
+          'INSERT INTO equipment(name,model,room,category,specs,level,state) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          args,
+        )
+    if (!result.rowCount) fail(404, '设备不存在')
+    res.json({ ok: true })
+  })
+  api.post('/admin/violations', async (req, res) => {
+    const v = z
+      .object({ booking: id, reason: field(200), days: z.number().int().min(0).max(90) })
+      .parse(req.body)
+    await transaction(pool, async (client) => {
+      const found = await client.query(
+        `SELECT u.id FROM schedule b JOIN users u ON u.id=b.user_id
+       WHERE b.id=$1 AND b.status IN ('running','completed') FOR UPDATE OF u`,
+        [v.booking],
+      )
+      if (!found.rowCount) fail(409, '只能登记进行中或已完成的预约')
+      await client.query(
+        `INSERT INTO violations(booking_id,reason,issued_by,blocked_until)
+       VALUES($1,$2,$3,now()+make_interval(days=>$4))`,
+        [v.booking, v.reason, req.user.id, v.days],
+      )
+    })
+    res.status(201).json({ ok: true })
+  })
+  api.post('/admin/violations/:id/revoke', async (req, res) => {
+    const result = await pool.query(
+      'UPDATE violations SET revoked_at=now(),revoked_by=$1 WHERE id=$2 AND revoked_at IS NULL',
+      [req.user.id, id.parse(req.params.id)],
+    )
+    if (!result.rowCount) fail(409, '记录已撤销或不存在')
+    res.json({ ok: true })
+  })
+  api.use((req, res) => res.status(404).json({ error: '接口不存在' }))
+  api.use((error, req, res, next) => {
+    if (
+      error instanceof z.ZodError ||
+      error.type === 'entity.parse.failed' ||
+      error.code?.startsWith('22')
+    )
+      return res.status(400).json({ error: '请检查输入格式、长度或日期' })
+    if (error.status === 413) return res.status(413).json({ error: '输入过长' })
+    if (error.status) return res.status(error.status).json({ error: error.message })
+    if (error.code === '42501') return res.status(403).json({ error: '无权操作此预约' })
+    if (error.code === 'P0001') return res.status(409).json({ error: error.message })
+    if (error.code === '23P01')
+      return res.status(409).json({ error: '时段冲突，请检查已有预约或候补' })
+    if (error.code === '23505')
+      return res.status(409).json({ error: '已有待审申请或有效记录，请勿重复提交' })
+    console.error(error)
+    res.status(500).json({ error: '服务暂时不可用' })
+  })
+  return app
+}
