@@ -60,7 +60,7 @@ CREATE TABLE bookings (
   CONSTRAINT no_overlap EXCLUDE USING gist
     (equipment_id WITH =, tsrange(starts,ends,'[)') WITH &&) WHERE (state='confirmed')
 );
-CREATE INDEX equipment_day ON bookings(equipment_id,starts) WHERE state='confirmed';
+CREATE INDEX equipment_day ON bookings(starts,equipment_id) WHERE state='confirmed';
 CREATE INDEX user_history ON bookings(user_id,id DESC);
 CREATE INDEX waiting_order ON bookings(equipment_id,id) WHERE state='waiting';
 ALTER TABLE bookings ADD CONSTRAINT no_self_overlap EXCLUDE USING gist

@@ -1,0 +1,9 @@
+
+> bench
+> node scripts/bench.js
+
+16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+100000 rows, 11 runs after warmup SELECT * FROM bench WHERE state='confirmed'
+   AND starts>=date '2024-01-01' AND starts<date '2024-01-02' ORDER BY starts
+{"scan":["Sort","Seq Scan"],"rows":100,"localHits":466,"localReads":671,"timesMs":[29.499,32.738,29.265,29.419,27.018,26.811,27.329,28.825,26.541,28.006,27.113],"medianMs":28.006}
+{"scan":["Index Scan"],"index":"equipment_day_test","rows":100,"localHits":6,"localReads":0,"timesMs":[0.085,0.076,0.097,0.103,0.098,0.083,0.111,0.092,0.108,0.15,0.091],"medianMs":0.097}
