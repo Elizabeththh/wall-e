@@ -36,6 +36,7 @@ const login = async (account) => {
 async function shoot(name) {
   await page.waitForLoadState('networkidle')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.locator('.toast').waitFor({ state: 'hidden' })
   await page.screenshot({ path: 'test-results/' + name + '.png' })
 }
 let server
@@ -55,6 +56,15 @@ try {
   await field('实验用途').fill('水样有机物检测')
   await shoot('booking')
   await submit('确认预约')
+  await click('高效液相色谱仪 09:00')
+  await field('实验用途').fill('并发冲突测试')
+  await pool.query(
+    `SELECT id FROM reserve(2,3,current_date+1+time '09:00',current_date+1+time '10:00','并发占用',false)`,
+  )
+  await click('确认预约')
+  await button('加入候补').waitFor()
+  assert.equal(await field('实验用途').inputValue(), '并发冲突测试')
+  await click('关闭')
   await click('我的预约')
   await wait('预约记录')
   await click('取消预约')

@@ -42,6 +42,6 @@ export async function api(path, body) {
       : {},
   )
   const data = await response.json()
-  if (!response.ok) throw new Error(data.error)
+  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status })
   return data
 }

@@ -43,7 +43,10 @@ function say(message) {
 }
 async function refresh(day = board.value?.day) {
   const seq = ++version
-  const data = await api('/board' + (day ? '?date=' + day : ''))
+  const data = await api('/board' + (day ? '?date=' + day : '')).catch((err) => {
+    if (day && err.status === 400) return api('/board')
+    throw err
+  })
   if (seq !== version) return
   board.value = data
   if (!data.user) {
@@ -117,7 +120,14 @@ async function submit() {
       await refresh()
       return
     }
-    const result = await api('/bookings', { ...data, queue: conflict.value })
+    const result = await api('/bookings', { ...data, queue: conflict.value }).catch(async (err) => {
+      if (err.status === 409 || err.status === 401) {
+        await refresh(data.date)
+        selected.value =
+          board.value.equipment.find((e) => e.id === data.equipment) || selected.value
+      }
+      throw err
+    })
     close()
     say(
       result.state === 'waiting'
@@ -148,6 +158,7 @@ const conflict = computed(() => slots.value.length > 0)
 const reason = computed(() => {
   const e = selected.value
   if (e.state !== 'online') return '设备' + states[e.state] + '，暂不可预约'
+  if (form.value.date < board.value.today) return '预约日期已过，请重新选择'
   if (form.value.date === board.value.today && form.value.start <= board.value.hour)
     return '该时段已开始，请选择未来的时段'
   if (slots.value.some((s) => s.mine)) return '该时段与您的预约重叠'
