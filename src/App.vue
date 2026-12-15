@@ -13,7 +13,9 @@ import {
   TriangleAlert,
 } from 'lucide-vue-next'
 import Board from './Board.vue'
-import { api, time, hours, states, shift } from './common'
+import Records from './Records.vue'
+import ActionFields from './ActionFields.vue'
+import { api, time, hours, states } from './common'
 const board = ref(null),
   user = computed(() => board.value?.user),
   records = ref(null)
@@ -91,6 +93,7 @@ function login(action) {
   open('登录', { account: 'student', password: '' })
 }
 function go(to) {
+  if (busy.value) return
   if (!user.value && to !== 'board') return login(() => go(to))
   page.value = to
   records.value = null
@@ -105,6 +108,13 @@ async function submit() {
       close()
       await refresh()
       say('欢迎，' + user.value.name)
+      return
+    }
+    if (data.path) {
+      await api(data.path, data.values)
+      close()
+      say(type + '成功')
+      await refresh()
       return
     }
     const result = await api('/bookings', { ...data, queue: conflict.value })
@@ -186,7 +196,7 @@ function continueLogin() {
       </div>
     </div>
   </header>
-  <main class="wrap">
+  <main class="wrap" :aria-busy="busy">
     <div v-if="error && !modal" class="error">
       <TriangleAlert />{{ error }}<button @click="run(() => refresh())"><RefreshCw />重试</button>
     </div>
@@ -197,9 +207,16 @@ function continueLogin() {
         @select="select"
         @date="(day) => run(() => refresh(day))"
       />
-      <section v-else-if="records" class="panel empty">
-        {{ nav.find((n) => n[0] === page)[1] }}
-      </section>
+      <Records
+        v-else-if="records"
+        :key="page"
+        :page="page"
+        :board="board"
+        :records="records"
+        :title="nav.find((n) => n[0] === page)?.[1]"
+        @open="open"
+        @refresh="run(() => refresh())"
+      />
       <footer>WALL·E 精密设备预约系统 <span>北京时间 · 每日 08:00 – 22:00</span></footer>
     </template>
     <div class="empty" v-else-if="!error">正在加载日程…</div>
@@ -278,6 +295,10 @@ function continueLogin() {
         <button type="button" v-else class="primary" :disabled="!!reason" @click="continueLogin">
           登录后{{ conflict ? '候补' : '预约' }}
         </button>
+      </template>
+      <template v-if="form.path && modal">
+        <ActionFields :type="modal" :form="form" />
+        <button class="primary" :disabled="busy">确认提交</button>
       </template>
       <div v-if="error" class="error" role="alert">{{ error }}</div>
     </form>
