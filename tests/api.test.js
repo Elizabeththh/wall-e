@@ -154,3 +154,33 @@ test('维护触发器保护排期，新增设备可编辑，退出后会话失�
   cookies.admin = old
   await request('admin', '/records', null, 401)
 })
+
+test('取消事务整体回滚，并发取消时只有一次递补', async () => {
+  const a = await book('student', 7, 20, 22)
+  const b = await book('chen', 7, 20, 22, true)
+  const c = await book('zhou', 7, 20, 22, true)
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('CALL cancel_booking(1,$1)', [a.id])
+    assert.equal(
+      (await client.query('SELECT state FROM bookings WHERE id=$1', [b.id])).rows[0].state,
+      'confirmed',
+    )
+    assert.equal(await state(b.id), 'waiting')
+  } finally {
+    await client.query('ROLLBACK')
+    client.release()
+  }
+  assert.deepEqual(await Promise.all([state(a.id), state(b.id)]), ['confirmed', 'waiting'])
+  const results = await Promise.all([
+    cancel('student', a.id, 'any'),
+    cancel('student', a.id, 'any'),
+  ])
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+  assert.deepEqual(await Promise.all([state(a.id), state(b.id), state(c.id)]), [
+    'cancelled',
+    'confirmed',
+    'waiting',
+  ])
+})
