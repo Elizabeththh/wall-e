@@ -80,3 +80,11 @@ npm run report
 ## 吉祥物素材
 
 登录页使用 [Pixar《WALL-E》角色页](https://www.pixar.com/wall-e) 的[静态图](https://images.squarespace-cdn.com/content/v1/60241cb68df65b530cd84d95/8bc31c28-cb4d-49ef-840a-89fee5a22235/Walle7.jpg)，由 CSS 以高对比黑白显示。角色与图片归 Disney/Pixar 所有。本项目未取得公开再分发授权，公开发布前请确认授权或换用自有素材。
+
+## Docker 部署
+
+本地在仓库根目录运行 `docker compose up -d --build --wait`。Compose 自动合并 `docker-compose.override.yml`，从源码构建应用。默认使用 3000 端口。
+
+中心部署主机的 `/srv/apps/wall-e/` 只需放置 `docker-compose.yml` 和服务器自己的 `.env`，请勿复制本地构建覆盖文件。中心脚本从 `deploy-app` 事件获取完整的 GHCR 镜像名并导出 `IMAGE_TAG`。应用与数据库使用同一个 Compose 默认网络，健康检查访问 `GET /api/board`。部署前请配置数据库口令，并在开放公网前更换演示账号口令。
+
+若日志出现 `app Skipped No image to be pulled`，检查服务器配置中 `app.image` 是否使用了 `IMAGE_TAG`。若应用启动时报 `EAI_AGAIN db`，用 `docker network inspect wall-e_default` 检查应用和数据库是否都接入该网络。修正配置后从中心仓库重新部署，保留 `pgdata` 数据卷。
