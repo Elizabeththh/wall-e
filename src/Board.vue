@@ -11,9 +11,9 @@ import {
   Wrench,
   X,
 } from '@lucide/vue'
-import { shift, states, time, hours, availability } from './common'
+import { shift, weekday, states, time, hours, availability } from './common'
 const props = defineProps({ board: Object })
-const emit = defineEmits(['date', 'select', 'records'])
+const emit = defineEmits(['date', 'select', 'detail', 'records'])
 const search = ref(''),
   category = ref(''),
   qualified = ref(false)
@@ -29,12 +29,7 @@ const days = computed(() => {
     const date = shift(today, i + start)
     return {
       date,
-      label:
-        date === today
-          ? '今天'
-          : date === shift(today, 1)
-            ? '明天'
-            : '周' + '日一二三四五六'[new Date(date).getUTCDay()],
+      label: date === today ? '今天' : date === shift(today, 1) ? '明天' : weekday(date),
     }
   })
 })
@@ -71,11 +66,18 @@ const devices = computed(() =>
 )
 </script>
 <template>
-  <div class="between title">
-    <div class="inline">
-      <h1>仪器预约</h1>
-      <span class="badge yellow">{{ board.user.admin ? '全部院系' : board.user.department }}</span>
+  <section class="hero-banner">
+    <div class="hero-copy">
+      <div class="inline">
+        <h1>仪器预约</h1>
+        <span class="badge yellow">{{ board.user.admin ? '全部院系' : board.user.department }}</span>
+      </div>
+      <p>点击任意时段格即可快捷预约（支持选多台），点击仪器名称查看分机号排期与参数详情。</p>
     </div>
+    <img class="hero-mascot" src="/walle-3d.svg" width="112" height="112" alt="WALL-E 实验室助手" />
+  </section>
+
+  <div class="between toolbar-row">
     <div class="inline filters">
       <label class="search"
         ><Search /><input
@@ -100,6 +102,7 @@ const devices = computed(() =>
       </button>
     </div>
   </div>
+
   <div class="week" aria-label="选择预约日期">
     <button
       aria-label="前七天"
@@ -125,6 +128,7 @@ const devices = computed(() =>
       <ChevronRight />
     </button>
   </div>
+
   <section class="calendar">
     <div class="between legend">
       <h2>
@@ -136,15 +140,15 @@ const devices = computed(() =>
       </div>
     </div>
     <div class="gridrow head" aria-hidden="true">
-      <strong>仪器信息　/　{{ devices.length }} 种</strong>
+      <strong>仪器信息 · 共 {{ devices.length }} 种</strong>
       <div class="rail">
         <span v-for="h in hours" :key="h">{{ time(h) }}</span>
       </div>
     </div>
     <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
-      <button class="device" @click="emit('select', e)">
+      <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
         <strong>{{ e.name }} <ArrowUpRight /></strong>
-        <span>{{ e.room }}　·　L{{ e.level }}　·　{{ e.quantity }} 台</span>
+        <span>{{ e.room }} · L{{ e.level }} · {{ e.quantity }} 台</span>
       </button>
       <div
         v-if="e.state === 'online'"
@@ -169,7 +173,7 @@ const devices = computed(() =>
           <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><Plus v-else />
         </button>
       </div>
-      <button v-else class="closed" @click="emit('select', e)">
+      <button v-else class="closed" @click="emit('detail', e)">
         <Wrench />{{ states[e.state] }}
       </button>
     </div>
@@ -177,8 +181,8 @@ const devices = computed(() =>
       <template v-if="board.equipment.length"
         >未找到符合条件的仪器<button @click="reset">清除筛选</button></template
       >
-      <template v-else>本院系暂未开放仪器，请联系管理员配置权限。</template>
+      <template v-else>所在院系暂未开放可预约仪器，请联系管理员配置权限。</template>
     </div>
-    <p v-else class="note">每格 1 小时，数字表示剩余台数。选择起始时段后可调整结束时间。</p>
+    <p v-else class="note">每格 1 小时，数字表示该时段剩余台数；点击仪器名称可查看各机号排期。</p>
   </section>
 </template>
