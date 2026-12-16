@@ -30,10 +30,11 @@ export async function transaction(pool, run) {
 export async function initialize(pool) {
   return transaction(pool, async (client) => {
     const { rows } = await client.query(
-      "SELECT to_regclass(current_schema() || '.equipment') AS existing",
+      "SELECT to_regclass(current_schema() || '.equipment') AS existing, to_regclass(current_schema() || '.equipment_access') AS upgraded",
     )
-    if (rows[0].existing) return false
-    for (const file of ['schema', 'schedule', 'seed']) {
+    if (rows[0].upgraded) return false
+    const files = rows[0].existing ? [] : ['schema', 'seed']
+    for (const file of [...files, 'inventory', 'schedule']) {
       await client.query(await readFile(`sql/${file}.sql`, 'utf8'))
     }
     return true
