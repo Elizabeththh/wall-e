@@ -22,26 +22,27 @@ try {
     `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="${pathToFileURL('docs/').href}">
  <title>WALL-E 高校实验室精密设备预约系统</title><style>
  @page{size:A4;margin:0}
- *{box-sizing:border-box}body{margin:0;font:15px/1.8 "Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#202742}
+ *{box-sizing:border-box}body{margin:0;font:15px/1.8 "Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:#000000}
  section{width:210mm;height:296.8mm;padding:14mm 19mm 16mm;break-after:page}
  section:last-child{break-after:auto}
- header{font:600 12px "Noto Sans CJK SC",sans-serif;color:#6552c5;border-bottom:1px solid #dbd7f7;padding-bottom:10px;letter-spacing:1px;margin-bottom:22px}
- header span{float:right}h1{font-size:34px;margin:90px 0 0}h2{font-size:23px;line-height:1.45;margin:0 0 16px;color:#393281}h3{font-size:17px;color:#3f4478;margin:18px 0 8px}
+ header{font:600 12px "Noto Sans CJK SC",sans-serif;color:#000000;border-bottom:1px solid #000000;padding-bottom:10px;letter-spacing:1px;margin-bottom:22px}
+ header span{float:right}h1{font-size:34px;margin:90px 0 0}h2{font-size:23px;line-height:1.45;margin:0 0 16px;color:#000000}h3{font-size:17px;color:#000000;margin:18px 0 8px}
  p{margin:9px 0;text-align:justify}figure{margin:14px 0;text-align:center}img{width:100%;display:block}
  img[src$="er.svg"]{width:88%;margin:auto}section:nth-child(10) img{width:90%;margin:auto}
- figcaption{font-size:13px;color:#67688e;margin:5px 0 12px}
+ figcaption{font-size:13px;color:#000000;margin:5px 0 12px}
  table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.65;margin:14px 0}
- th,td{padding:7px 9px;text-align:left;border-bottom:1px solid #dedfed}
- th{background:#eceafc;color:#393281}tr:nth-child(even){background:#fafafe}
- pre{background:#f4f3fc;border-left:3px solid #7967db;padding:12px 15px;line-height:1.5;font-size:13px}
+ th,td{padding:7px 9px;text-align:left;border-bottom:1px solid #000000}
+ th{background:#ffffff;color:#000000}tr:nth-child(even){background:#ffffff}
+ pre{background:#ffffff;border-left:3px solid #000000;padding:12px 15px;line-height:1.5;font-size:13px}
  code{font-family:"DejaVu Sans Mono",monospace;white-space:pre-wrap}
- a{color:#49419c;text-decoration:none}
- section:first-child main,section:first-child p{text-align:center;font-size:19px;color:#433983}
- section:first-child figure{background:#e4e1ff;padding:25px;border-radius:20px;margin:45px 0 32px}
+ a{color:#000000;text-decoration:none}
+ section:first-child main,section:first-child p{text-align:center;font-size:19px;color:#000000}
+ section:first-child figure{margin:45px 0 32px}
+ section:first-child img{height:290px;object-fit:cover;object-position:50% 32%;filter:grayscale(1) contrast(1.15)}
  section:first-child table{margin-top:42px;font-size:15px}
  section:first-child td{padding:12px}
  section:last-child h2:last-of-type{margin-top:36px}
- section:last-child h2:last-of-type~p{font-size:13px;text-align:left}
+ section:nth-child(5) td{padding:5px 8px}section:last-child h2:last-of-type~p{font-size:13px;text-align:left}
  </style></head><body>${pages.join('')}</body></html>`,
     { waitUntil: 'load' },
   )
