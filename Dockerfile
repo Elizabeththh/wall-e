@@ -13,12 +13,14 @@ ENV NODE_ENV=production \
     TZ=Asia/Shanghai \
     HOST=0.0.0.0 \
     PORT=3000
-RUN apk add --no-cache tzdata
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 COPY server ./server
 COPY scripts/init.js ./scripts/init.js
 COPY sql ./sql
 COPY --from=builder /app/dist ./dist
+USER node
 EXPOSE 3000
-CMD ["sh", "-c", "node scripts/init.js && node server/index.js"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/board').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+CMD ["sh", "-c", "node scripts/init.js && exec node server/index.js"]
