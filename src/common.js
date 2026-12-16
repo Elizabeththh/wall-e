@@ -10,15 +10,22 @@ export const states = {
   cancelled: '已取消',
   running: '使用中',
   completed: '已完成',
-  expired: '候补过期',
-  invalid: '资格失效',
+  expired: '候补已过期',
+  invalid: '候补已失效',
   approved: '已通过',
-  rejected: '已驳回',
+  rejected: '未通过',
 }
 export function shift(day, n) {
   const d = new Date(day + 'T00:00Z')
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
+}
+export function weekday(day) {
+  return '周' + '日一二三四五六'[new Date(day + 'T00:00Z').getUTCDay()]
+}
+export function formatUnits(units) {
+  if (!units?.length) return ''
+  return units.map((u) => u + ' 号机').join('、')
 }
 export const stamp = (s) =>
   new Date(s).toLocaleString('zh-CN', {
@@ -47,12 +54,18 @@ export async function api(path, body) {
 }
 
 export function availability(board, device, start, end) {
+  if (!board || !device) return { free: 0, freeUnits: [], mine: false, past: false }
   const slots = board.slots.filter(
     (s) => s.equipment_id === device.id && s.start < end && s.end > start,
   )
-  const free = device.quantity - new Set(slots.map((s) => s.unit)).size
+  const taken = new Set(slots.map((s) => s.unit))
+  const freeUnits = []
+  for (let u = 1; u <= device.quantity; u++) {
+    if (!taken.has(u)) freeUnits.push(u)
+  }
   return {
-    free,
+    free: freeUnits.length,
+    freeUnits,
     mine: slots.some((s) => s.mine),
     past: board.today === board.day && start <= board.hour,
   }

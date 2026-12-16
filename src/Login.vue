@@ -9,7 +9,9 @@ const account = ref(''),
 </script>
 <template>
   <section class="login">
-    <img src="/walle.webp" width="500" height="500" alt="WALL-E 实验室预约助手" />
+    <div class="login-visual">
+      <img src="/walle.webp" width="500" height="500" alt="WALL-E 实验室预约助手" />
+    </div>
     <form @submit.prevent="emit('login', { account, password })">
       <div>
         <h1>账号登录</h1>

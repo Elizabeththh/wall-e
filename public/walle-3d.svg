@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 220" fill="none">
+  <defs>
+    <radialGradient id="floorShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1e3a5f" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#1e3a5f" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#1e3a5f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="amberFront" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#fcd34d"/>
+      <stop offset="45%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="amberSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+    <linearGradient id="amberTop" x1="0" y1="0" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="metalLight" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="45%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="metalDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="navyBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2b4c7e"/>
+      <stop offset="100%" stop-color="#1e3a5f"/>
+    </linearGradient>
+    <radialGradient id="lensGlass" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="35%" stop-color="#1e3a5f"/>
+      <stop offset="75%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </radialGradient>
+    <linearGradient id="flaskGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#dbeafe" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="liquidBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft 3D contact shadow -->
+  <ellipse cx="122" cy="196" rx="84" ry="15" fill="url(#floorShadow)"/>
+
+  <!-- Back / Right 3D Track -->
+  <g transform="translate(152,138)">
+    <polygon points="4,8 28,0 44,44 10,50" fill="url(#metalDark)"/>
+    <polygon points="0,12 22,4 36,46 4,52" fill="#334155" stroke="#1e293b" stroke-width="2"/>
+    <circle cx="14" cy="36" r="10" fill="url(#metalLight)" stroke="#1e293b" stroke-width="2"/>
+    <circle cx="14" cy="36" r="4" fill="#1e3a5f"/>
+    <circle cx="28" cy="40" r="6" fill="url(#metalLight)" stroke="#1e293b" stroke-width="1.5"/>
+  </g>
+
+  <!-- 3D Cube Body (isometric-leaning perspective) -->
+  <!-- Right side bevel -->
+  <polygon points="154,104 176,94 176,162 154,174" fill="url(#amberSide)"/>
+  <!-- Top face -->
+  <polygon points="74,104 98,92 176,94 154,104" fill="url(#amberTop)"/>
+  <!-- Front face -->
+  <polygon points="74,104 154,104 154,174 74,174" fill="url(#amberFront)"/>
+  <!-- Crisp bevel edges -->
+  <path d="M74 104 L154 104 L154 174 L74 174 Z" stroke="#b45309" stroke-width="1.5"/>
+  <path d="M154 104 L176 94 L176 162 L154 174" stroke="#78350f" stroke-width="1.5"/>
+  <path d="M74 104 L98 92 L176 94" stroke="#d97706" stroke-width="1.5"/>
+
+  <!-- Front Control Panel (Deep Indigo) -->
+  <rect x="82" y="110" width="64" height="24" fill="url(#navyBody)" stroke="#162d4b" stroke-width="1.5"/>
+  <!-- Solar charge bars -->
+  <rect x="88" y="116" width="18" height="12" fill="#0f172a"/>
+  <rect x="90" y="124" width="14" height="2.5" fill="#f59e0b"/>
+  <rect x="90" y="120.5" width="14" height="2.5" fill="#fbbf24"/>
+  <rect x="90" y="117" width="10" height="2.5" fill="#fde68a"/>
+  <!-- Power indicator dot -->
+  <circle cx="136" cy="122" r="4" fill="#34d399"/>
+  <circle cx="135" cy="121" r="1.4" fill="#ecfdf5"/>
+  <!-- Panel vents -->
+  <path d="M112 117h14M112 121h14M112 125h14" stroke="#64748b" stroke-width="1.5"/>
+  <!-- Lower chassis plate & badge -->
+  <rect x="84" y="146" width="60" height="20" fill="#f59e0b" fill-opacity="0.35" stroke="#b45309" stroke-width="1"/>
+  <rect x="92" y="153" width="26" height="5" fill="#1e3a5f"/>
+  <circle cx="127" cy="155.5" r="4.5" fill="#dc2626"/>
+  <circle cx="127" cy="155.5" r="2" fill="#fef2f2"/>
+
+  <!-- Front / Left 3D Track -->
+  <g transform="translate(52,138)">
+    <polygon points="8,4 32,10 24,52 -2,46" fill="url(#metalDark)"/>
+    <polygon points="4,8 28,14 18,56 -6,50" fill="#475569" stroke="#1e293b" stroke-width="2"/>
+    <!-- Treads -->
+    <path d="M2 16l22 5M-1 25l22 5M-3 34l22 5M-5 43l22 5" stroke="#94a3b8" stroke-width="3"/>
+    <circle cx="16" cy="40" r="11" fill="url(#metalLight)" stroke="#1e293b" stroke-width="2"/>
+    <circle cx="16" cy="40" r="5" fill="#1e3a5f"/>
+  </g>
+
+  <!-- Neck Assembly -->
+  <rect x="114" y="76" width="16" height="24" fill="url(#metalDark)" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="118" y="74" width="8" height="26" fill="url(#metalLight)"/>
+  <circle cx="122" cy="94" r="6" fill="url(#navyBody)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- 3D Binocular Eyes -->
+  <!-- Right eye (slightly further back) -->
+  <g transform="translate(142,54) rotate(-5)">
+    <path d="M-22 -14 C-14 -24, 12 -24, 24 -12 C32 -4, 30 12, 18 18 C4 24, -18 20, -24 6 C-28 -2, -26 -9, -22 -14 Z" fill="url(#metalDark)"/>
+    <path d="M-24 -12 C-16 -22, 8 -22, 20 -10 C28 -2, 26 14, 14 19 C0 25, -20 21, -26 8 C-30 0, -28 -7, -24 -12 Z" fill="url(#metalLight)" stroke="#334155" stroke-width="2"/>
+    <circle cx="-2" cy="1" r="14" fill="#1e293b"/>
+    <circle cx="-2" cy="1" r="11.5" fill="url(#lensGlass)"/>
+    <circle cx="-6" cy="-3" r="3.6" fill="#ffffff" fill-opacity="0.92"/>
+    <circle cx="3" cy="5" r="1.8" fill="#93c5fd" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Left eye (closer foreground) -->
+  <g transform="translate(96,58) rotate(6)">
+    <path d="M-24 -12 C-16 -24, 10 -24, 22 -12 C30 -4, 28 12, 16 19 C2 26, -20 22, -26 8 C-30 0, -28 -7, -24 -12 Z" fill="url(#metalDark)"/>
+    <path d="M-26 -10 C-18 -22, 6 -22, 18 -10 C26 -2, 24 14, 12 20 C-2 27, -22 23, -28 10 C-32 2, -30 -5, -26 -10 Z" fill="url(#metalLight)" stroke="#334155" stroke-width="2"/>
+    <circle cx="-4" cy="2" r="15" fill="#1e293b"/>
+    <circle cx="-4" cy="2" r="12.5" fill="url(#lensGlass)"/>
+    <circle cx="-8.5" cy="-2.5" r="4" fill="#ffffff" fill-opacity="0.95"/>
+    <circle cx="1.5" cy="6" r="2" fill="#93c5fd" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Right Arm holding 3D Glass Lab Flask -->
+  <g transform="translate(166,112)">
+    <path d="M0 4 L22 10 L18 22 L-4 16 Z" fill="url(#amberFront)" stroke="#b45309" stroke-width="1.5"/>
+    <circle cx="20" cy="16" r="6" fill="url(#navyBody)" stroke="#1e293b" stroke-width="1.5"/>
+    <!-- Mechanical clamp fingers -->
+    <path d="M24 12 L36 6 L38 11 L26 16 Z" fill="url(#metalLight)" stroke="#334155" stroke-width="1.2"/>
+    <path d="M24 19 L36 23 L38 18 L26 15 Z" fill="url(#metalLight)" stroke="#334155" stroke-width="1.2"/>
+  </g>
+
+  <!-- Sleek Laboratory Erlenmeyer Flask -->
+  <g transform="translate(194,86)">
+    <!-- Flask neck -->
+    <rect x="8" y="0" width="12" height="16" fill="url(#flaskGlass)" stroke="#1e3a5f" stroke-width="1.6"/>
+    <rect x="6" y="-2" width="16" height="3.5" fill="#e2e8f0" stroke="#1e3a5f" stroke-width="1.4"/>
+    <!-- Flask body -->
+    <path d="M8 16 L-4 44 C-6 49, -2 53, 3 53 L25 53 C30 53, 34 49, 32 44 L20 16 Z" fill="url(#flaskGlass)" stroke="#1e3a5f" stroke-width="1.6"/>
+    <!-- Blue precision reagent liquid -->
+    <path d="M2 34 L-3 45 C-4 48, -1 51, 3 51 L25 51 C29 51, 32 48, 31 45 L26 34 Z" fill="url(#liquidBlue)"/>
+    <ellipse cx="14" cy="34" rx="12" ry="2.6" fill="#60a5fa"/>
+    <!-- Glass specular highlight -->
+    <path d="M11 19 L3 42" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.8"/>
+    <!-- Measurement ticks -->
+    <path d="M19 26h4M21 32h4M23 38h4" stroke="#1e3a5f" stroke-width="1.2" opacity="0.6"/>
+  </g>
+
+  <!-- Left Arm (relaxed) -->
+  <g transform="translate(50,114)">
+    <path d="M24 2 L4 12 L10 23 L28 14 Z" fill="url(#amberFront)" stroke="#b45309" stroke-width="1.5"/>
+    <circle cx="8" cy="18" r="6" fill="url(#navyBody)" stroke="#1e293b" stroke-width="1.5"/>
+    <path d="M4 20 L-6 28 L-1 32 L9 24 Z" fill="url(#metalLight)" stroke="#334155" stroke-width="1.2"/>
+  </g>
+</svg>
