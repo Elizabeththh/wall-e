@@ -1,21 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Search, Plus, ShieldCheck, RefreshCw } from '@lucide/vue'
-import { range, stamp, states } from './common'
+import { range, stamp, states, weekday, formatUnits } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
-const emit = defineEmits(['open', 'refresh'])
+const emit = defineEmits(['open', 'refresh', 'detail'])
 const search = ref(''),
   status = ref(''),
   cases = ref(false)
 const admin = computed(() => props.board.user.admin)
 const department = ref('')
-function grants(e) {
-  return (
-    props.board.departments
-      .filter((d) => e.departments.includes(d.id))
-      .map((d) => d.name)
-      .join('、') || '未开放'
-  )
+function grantNames(e) {
+  return props.board.departments.filter((d) => e.departments.includes(d.id)).map((d) => d.name)
 }
 const list = computed(() =>
   props.page === 'profile'
@@ -40,7 +35,62 @@ const filtered = computed(() =>
         .includes(search.value.trim().toLowerCase()),
   ),
 )
-const pending = computed(() => props.records.applications.some((a) => !a.decision))
+const pending = computed(() => props.records.applications?.some((a) => !a.decision))
+
+const kpis = computed(() => {
+  if (props.page === 'bookings') {
+    const b = props.records.bookings || []
+    const v = props.records.violations || []
+    const upcoming = b.filter((x) => ['confirmed', 'running'].includes(x.status)).length
+    const waiting = b.filter((x) => x.status === 'waiting').length
+    const completed = b.filter((x) => x.status === 'completed').length
+    const activeViolations = v.filter((x) => !x.revoked_at).length
+    return [
+      { label: '待使用 / 使用中', value: upcoming, tone: 'accent' },
+      { label: '候补排队中', value: waiting, tone: waiting ? 'amber' : '' },
+      { label: '已完成记录', value: completed, tone: '' },
+      { label: '有效违规记录', value: activeViolations, tone: activeViolations ? 'danger' : '' },
+    ]
+  }
+  if (props.page === 'equipment') {
+    const eq = props.board.equipment || []
+    const units = eq.reduce((s, e) => s + e.quantity, 0)
+    const online = eq.filter((e) => e.state === 'online').length
+    const closed = eq.length - online
+    return [
+      { label: '仪器种数', value: eq.length, tone: '' },
+      { label: '总机台数', value: units, tone: 'accent' },
+      { label: '开放预约中', value: online, tone: '' },
+      { label: '维护 / 停用', value: closed, tone: closed ? 'amber' : '' },
+    ]
+  }
+  if (props.page === 'users') {
+    const u = props.records.users || []
+    const certified = u.filter((x) => x.level > 0).length
+    const depts = new Set(u.map((x) => x.department)).size
+    const admins = u.filter((x) => x.admin).length
+    return [
+      { label: '注册用户', value: u.length, tone: '' },
+      { label: '已持有效操作证', value: certified, tone: 'accent' },
+      { label: '覆盖院系', value: depts, tone: '' },
+      { label: '管理员账号', value: admins, tone: '' },
+    ]
+  }
+  if (props.page === 'applications') {
+    const apps = props.records.applications || []
+    const wait = apps.filter((a) => !a.decision).length
+    const ok = apps.filter((a) => a.decision === 'approved').length
+    const rej = apps.filter((a) => a.decision === 'rejected').length
+    return [
+      { label: '待审核申请', value: wait, tone: wait ? 'amber' : '' },
+      { label: '已通过', value: ok, tone: 'accent' },
+      { label: '未通过', value: rej, tone: '' },
+      { label: '申请总数', value: apps.length, tone: '' },
+    ]
+  }
+  return []
+})
+
 function clearFilters() {
   status.value = ''
   search.value = ''
@@ -74,6 +124,12 @@ function action(type, row) {
   }
   emit('open', type, { path: paths[type], row, values: { ...defaults[type] } })
 }
+function unitBadge(r) {
+  const qty = r.quantity || 1
+  if (r.units?.length) return `${qty} 台 · ${formatUnits(r.units)}`
+  if (r.unit) return `${r.unit} 号机`
+  return `${qty} 台`
+}
 </script>
 <template>
   <div class="between title">
@@ -93,9 +149,18 @@ function action(type, row) {
       <ShieldCheck />{{ pending ? '审核中' : '申请操作证' }}
     </button>
   </div>
-  <div v-if="!admin && board.user.blocked" class="error">
-    预约权限暂停至 {{ stamp(board.user.blocked) }}，详情见「我的预约」中的违规记录。
+
+  <div v-if="!admin && board.user.blocked" class="error" style="margin-bottom: 24px">
+    当前账号预约权限暂停至 {{ stamp(board.user.blocked) }}，可在「我的预约 → 违规记录」查看具体说明。
   </div>
+
+  <section v-if="kpis.length" class="kpi-strip" aria-label="数据概览">
+    <div v-for="k in kpis" :key="k.label" class="kpi-card" :class="k.tone">
+      <span>{{ k.label }}</span>
+      <strong>{{ k.value }}</strong>
+    </div>
+  </section>
+
   <dl v-if="page === 'profile'" class="profile">
     <div>
       <dt>姓名</dt>
@@ -109,11 +174,21 @@ function action(type, row) {
       <dt>所在院系</dt>
       <dd>{{ board.user.department }}</dd>
     </div>
-    <div>
+    <div class="profile-level">
       <dt>当前资质</dt>
       <dd>{{ board.user.level ? 'L' + board.user.level + ' 操作证' : '暂无有效操作证' }}</dd>
+      <div class="level-track" aria-hidden="true">
+        <span
+          v-for="l in 3"
+          :key="l"
+          class="level-step"
+          :class="{ active: board.user.level >= l }"
+          >L{{ l }}</span
+        >
+      </div>
     </div>
   </dl>
+
   <section class="panel ledger">
     <div class="between legend">
       <div class="inline" v-if="page === 'bookings'">
@@ -151,7 +226,7 @@ function action(type, row) {
             aria-label="搜索记录"
             v-model="search"
             type="search"
-            :placeholder="page === 'equipment' ? '搜索仪器、型号或房间' : '搜索姓名、账号或编号'"
+            :placeholder="page === 'equipment' ? '搜索仪器、型号或房间' : '搜索仪器、姓名或编号'"
         /></label>
         <select v-if="page === 'bookings' && !cases" aria-label="筛选状态" v-model="status">
           <option value="">全部状态</option>
@@ -174,96 +249,159 @@ function action(type, row) {
         <button class="square" aria-label="刷新" @click="emit('refresh')"><RefreshCw /></button>
       </div>
     </div>
+
     <div class="empty" v-if="!filtered.length">
-      {{ page === 'profile' && !list.length ? '尚无资质申请记录。' : '暂无匹配记录' }}
+      {{ page === 'profile' && !list.length ? '还没有提交过资质申请记录。' : '暂无匹配的记录' }}
       <button v-if="search || department || status" @click="clearFilters">清除筛选</button>
     </div>
+
     <article v-for="r in filtered" :key="r.id">
       <template v-if="page === 'users'">
-        <div>
-          <strong>{{ r.name }}</strong><small>{{ r.account }}</small>
+        <div class="time-anchor">
+          <strong>{{ r.level ? 'L' + r.level + ' 操作证' : '暂无操作证' }}</strong>
+          <small>{{ r.admin ? '系统管理员' : '实验室成员' }}</small>
         </div>
-        <div>{{ r.department }}</div>
-        <span class="badge">{{ r.admin ? '管理员' : '普通用户' }}</span>
-        <strong>{{ r.level ? 'L' + r.level : '无资质' }}</strong>
+        <div class="record-main">
+          <div class="record-head">
+            <strong>{{ r.name }}</strong>
+            <span class="pill">{{ r.account }}</span>
+            <span class="pill units">{{ r.department }}</span>
+          </div>
+        </div>
+        <div class="record-side">
+          <span class="badge" :class="r.admin ? 'yellow' : ''">{{
+            r.admin ? '管理员' : '普通用户'
+          }}</span>
+        </div>
       </template>
+
       <template v-else-if="cases">
-        <div>
-          <strong>{{ r.device }} · 预约 #{{ r.booking_id }}</strong
-          ><small>{{ r.name }} · {{ r.account }}　{{ stamp(r.issued_at) }} 登记</small>
+        <div class="time-anchor">
+          <strong>预约 #{{ r.booking_id }}</strong>
+          <small>{{ stamp(r.issued_at) }}</small>
         </div>
-        <div>
-          {{ r.reason
-          }}<small
-            >{{
-              r.revoked_at ? '撤销时间 ' + stamp(r.revoked_at) : '限制至 ' + stamp(r.blocked_until)
+        <div class="record-main">
+          <div class="record-head">
+            <strong>{{ r.device }}</strong>
+            <span class="pill">{{ r.name }} · {{ r.account }}</span>
+          </div>
+          <div class="record-sub">{{ r.reason }}</div>
+          <small>
+            {{
+              r.revoked_at ? '已于 ' + stamp(r.revoked_at) + ' 撤销' : '限制至 ' + stamp(r.blocked_until)
             }}
-            · {{ r.issuer }}</small
-          >
+            · 登记人：{{ r.issuer }}
+          </small>
         </div>
-        <span class="badge" :class="{ dim: r.revoked_at }">{{
-          r.revoked_at ? '已撤销' : '已登记'
-        }}</span>
-        <button v-if="admin && !r.revoked_at" @click="action('撤销违规', r)">撤销违规</button>
+        <div class="record-side">
+          <span class="badge" :class="r.revoked_at ? 'dim' : 'rejected'">{{
+            r.revoked_at ? '已撤销' : '已登记'
+          }}</span>
+          <button v-if="admin && !r.revoked_at" @click="action('撤销违规', r)">撤销违规</button>
+        </div>
       </template>
+
       <template v-else-if="page === 'bookings'">
-        <div>
-          <strong>{{ r.name }} · #{{ r.id }} {{ r.unit ? ' / ' + r.unit + ' 号机' : '' }}</strong
-          ><small>{{ r.day }}　{{ range(r) }}　{{ r.room }}</small>
+        <div class="time-anchor">
+          <strong>{{ r.day.slice(5).replace('-', '/') }} {{ weekday(r.day) }}</strong>
+          <span>{{ range(r) }}</span>
+          <small>{{ r.end - r.start }} 小时 · #{{ r.id }}</small>
         </div>
-        <div>
-          {{ r.purpose }}<small>{{ r.owner }} · {{ r.account }}</small>
+        <div class="record-main">
+          <div class="record-head">
+            <strong>{{ r.name }}</strong>
+            <span class="pill" :class="r.units?.length || r.unit ? 'units' : 'amber'">{{
+              unitBadge(r)
+            }}</span>
+            <span class="pill">{{ r.room }}</span>
+          </div>
+          <div class="record-sub">
+            用途：{{ r.purpose }}
+            <template v-if="admin"> · 预约人：{{ r.owner }}（{{ r.account }}）</template>
+          </div>
+          <div v-if="r.status === 'invalid'" class="reason-note">
+            <span>{{ r.invalid_reason || '原候补条件已变更，未能自动生效，可重新查看排期。' }}</span>
+            <button
+              v-if="!admin && board.equipment.some((e) => e.id === r.equipment_id)"
+              type="button"
+              @click="emit('detail', r.equipment_id)"
+            >
+              重新预约
+            </button>
+          </div>
         </div>
-        <span class="badge" :class="r.status">{{ states[r.status] }}</span>
-        <button
-          v-if="['confirmed', 'waiting'].includes(r.status)"
-          @click="action(r.status === 'waiting' ? '退出候补' : '取消预约', r)"
-        >
-          {{ r.status === 'waiting' ? '退出候补' : '取消预约' }}
-        </button>
-        <button
-          v-else-if="
-            admin &&
-            ['running', 'completed'].includes(r.status) &&
-            !records.violations.some((v) => v.booking_id === r.id && !v.revoked_at)
-          "
-          @click="action('登记违规', r)"
-        >
-          登记违规
-        </button>
+        <div class="record-side">
+          <span class="badge" :class="r.status">{{ states[r.status] }}</span>
+          <button
+            v-if="['confirmed', 'waiting'].includes(r.status)"
+            @click="action(r.status === 'waiting' ? '退出候补' : '取消预约', r)"
+          >
+            {{ r.status === 'waiting' ? '退出候补' : '取消预约' }}
+          </button>
+          <button
+            v-else-if="
+              admin &&
+              ['running', 'completed'].includes(r.status) &&
+              !records.violations.some((v) => v.booking_id === r.id && !v.revoked_at)
+            "
+            @click="action('登记违规', r)"
+          >
+            登记违规
+          </button>
+        </div>
       </template>
+
       <template v-else-if="page === 'applications' || page === 'profile'">
-        <div>
-          <strong>L{{ r.level }} 操作证 · {{ r.name }} ({{ r.account }})</strong
-          ><small>{{ stamp(r.submitted_at) }} 提交</small>
+        <div class="time-anchor">
+          <strong>L{{ r.level }} 操作证</strong>
+          <small>{{ stamp(r.submitted_at) }}</small>
         </div>
-        <div>
-          {{ r.proof
-          }}<small v-if="r.decision"
-            >{{ r.reviewer_name }} · {{ r.feedback }}
-            {{ r.expiry ? ' · 有效至 ' + r.expiry : '' }}</small
+        <div class="record-main">
+          <div class="record-head">
+            <strong>{{ r.name }}</strong>
+            <span class="pill">{{ r.account }}</span>
+            <span v-if="r.expiry" class="pill units">有效期至 {{ r.expiry }}</span>
+          </div>
+          <div class="record-sub">培训凭证：{{ r.proof }}</div>
+          <small v-if="r.decision"
+            >审核人：{{ r.reviewer_name }}{{ r.feedback ? ' · ' + r.feedback : '' }}</small
           >
         </div>
-        <span class="badge" :class="r.decision || 'waiting'">{{
-          states[r.decision] || '待审核'
-        }}</span>
-        <button
-          v-if="page === 'applications' && admin && !r.decision"
-          @click="action('审核申请', r)"
-        >
-          审核申请
-        </button>
+        <div class="record-side">
+          <span class="badge" :class="r.decision || 'waiting'">{{
+            states[r.decision] || '待审核'
+          }}</span>
+          <button
+            v-if="page === 'applications' && admin && !r.decision"
+            @click="action('审核申请', r)"
+          >
+            审核申请
+          </button>
+        </div>
       </template>
+
       <template v-else>
-        <div>
-          <strong>{{ r.name }} · L{{ r.level }}　{{ r.quantity }} 台</strong
-          ><small>{{ r.model }} · {{ r.room }}</small>
+        <div class="time-anchor">
+          <strong>共 {{ r.quantity }} 台</strong>
+          <span>L{{ r.level }} 资质</span>
+          <small>{{ r.category }}</small>
         </div>
-        <div>
-          <strong>{{ grants(r) }}</strong><small>{{ r.category }} · {{ r.specs }}</small>
+        <div class="record-main">
+          <div class="record-head">
+            <strong>{{ r.name }}</strong>
+            <span class="pill">{{ r.room }}</span>
+            <span class="pill">{{ r.model }}</span>
+          </div>
+          <div class="record-head">
+            <span v-for="d in grantNames(r)" :key="d" class="pill units">{{ d }}</span>
+            <span v-if="!grantNames(r).length" class="pill amber">暂未对院系开放</span>
+          </div>
+          <div class="record-sub">{{ r.specs }}</div>
         </div>
-        <span class="badge" :class="r.state">{{ states[r.state] }}</span>
-        <button @click="action('编辑仪器', r)">编辑与授权</button>
+        <div class="record-side">
+          <span class="badge" :class="r.state">{{ states[r.state] }}</span>
+          <button @click="action('编辑仪器', r)">编辑与授权</button>
+        </div>
       </template>
     </article>
   </section>

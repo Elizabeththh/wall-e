@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { range, states } from './common'
+import { range, states, formatUnits } from './common'
 const props = defineProps({ type: String, form: Object, departments: Array })
 const data = props.form.values
 const row = props.form.row
@@ -139,8 +139,8 @@ function changeDepartment(event) {
     <small>同组共用型号、房间、状态与权限，按机号分配。扩容后会立即检查候补。</small>
   </template>
   <div v-else class="hint">
-    {{ row.owner }} · {{ row.name }} #{{ row.id }}<br />{{ row.day }}　{{ range(row) }}<br />确认{{
-      type
-    }}？释放的时段会自动分配给符合条件的候补。
+    <strong>{{ row.name }}</strong> · #{{ row.id }}（{{ row.quantity || 1 }} 台{{
+      row.units?.length ? ' · ' + formatUnits(row.units) : ''
+    }}）<br />{{ row.day }}　{{ range(row) }} · {{ row.owner }}<br />确认{{ type }}？释放的时段会自动分配给排队的候补。
   </div>
 </template>

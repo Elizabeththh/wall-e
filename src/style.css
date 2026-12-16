@@ -1291,6 +1291,7 @@ legend {
   .filters,
   .controls {
     width: 100%;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .search {
