@@ -42,10 +42,13 @@ const book = (user, equipment, start, end, queue = false, status) =>
 const cancel = (user, id, status) => request(user, '/bookings/' + id + '/cancel', {}, status)
 const state = async (id) => (await query('SELECT status FROM schedule WHERE id=$1', [id]))[0].status
 
-test('匿名可查日程，禁止读取个人数据或越权操作', async () => {
+test('匿名不可查日程，禁止读取个人数据或越权操作', async () => {
   const board = await request(null, '/board')
   assert.equal(board.user, null)
-  assert.ok(board.slots.length && board.slots.every((s) => !s.mine && !s.user_id && !s.purpose))
+  assert.deepEqual(board.slots, [])
+  assert.deepEqual(board.equipment, [])
+  const student = await request('student', '/board')
+  assert.ok(student.slots.length && student.slots.every((s) => !s.user_id && !s.purpose))
   await request(null, '/records', null, 401)
   await request(null, '/login', { account: 'admin', password: 'bad' }, 401)
   await request('student', '/admin/equipment', {}, 403)
@@ -93,8 +96,8 @@ test('20 个并发请求只有一个占用，边界相接允许，排斥约束�
   await book('zhou', 1, 11, 12)
   await assert.rejects(
     query(
-      `INSERT INTO bookings(equipment_id,user_id,starts,ends,state,purpose)
-    VALUES (1,1,$1::date+time '10:00',$1::date+time '12:00','confirmed','direct')`,
+      `INSERT INTO bookings(equipment_id,user_id,starts,ends,state,purpose,unit)
+    VALUES (1,1,$1::date+time '10:00',$1::date+time '12:00','confirmed','direct',1)`,
       [date],
     ),
     { code: '23P01' },
@@ -143,12 +146,75 @@ test('违规停权、递补复核和撤销', async () => {
   await request('admin', '/admin/violations/1/revoke', {})
   await book('chen', 6, 13, 14)
 })
-test('维护触发器保护排期，新增设备可编辑，退出后会话失效', async () => {
-  const e = (await request(null, '/board')).equipment[0]
+test('维护触发器保护排期，新增设备可编辑', async () => {
+  const e = (await request('admin', '/board')).equipment[0]
   await request('admin', '/admin/equipment/1', { ...e, state: 'maintenance' }, 409)
   await request('admin', '/admin/equipment', { ...e, name: '新仪器' })
   await request('admin', '/admin/equipment/9', { ...e, state: 'offline' })
   await book('chen', 9, 12, 13, false, 409)
+})
+test('管理员开户并核发初始资质，院系过滤日程、直接预约和候补', async () => {
+  const user = {
+    account: 'phy001',
+    name: '测试用户',
+    password: 'Pass-789',
+    department: '物理学院',
+    level: 3,
+  }
+  await request('student', '/admin/users', user, 403)
+  await request('student', '/admin/users', null, 403)
+  await request('admin', '/admin/users', { ...user, admin: true }, 400)
+  await request('admin', '/admin/users', user, 201)
+  await request('admin', '/admin/users', { ...user, department: '重复开户院系' }, 409)
+  assert.equal((await query("SELECT FROM departments WHERE name='重复开户院系'")).length, 0)
+  await request(user.account, '/login', { account: user.account, password: user.password })
+  const phy = await request(user.account, '/board')
+  assert.equal(phy.user.department, '物理学院')
+  assert.equal(phy.user.level, 3)
+  assert.ok(phy.equipment.some((e) => e.id === 8))
+  assert.ok(!phy.equipment.some((e) => e.id === 3) && !phy.slots.some((s) => s.equipment_id === 3))
+  await book(user.account, 3, 8, 9, false, 403)
+  await book(user.account, 3, 8, 9, true, 403)
+  await book(user.account, 8, 8, 9)
+  const users = await request('admin', '/admin/users')
+  assert.ok(users.some((u) => u.account === user.account) && users.every((u) => !u.password_hash))
+  await request(
+    'admin',
+    '/admin/users',
+    { ...user, account: 'test000', level: 0, department: '新院系' },
+    201,
+  )
+  await request('test000', '/login', { account: 'test000', password: user.password })
+  const fresh = await request('test000', '/board')
+  assert.equal(fresh.user.level, 0)
+  assert.deepEqual(fresh.equipment, [])
+})
+test('多台并发分配、扩容递补、撤权和授权原子生效', async () => {
+  const e = (await request('admin', '/board')).equipment.find((e) => e.id === 4)
+  const update = (changes) => request('admin', '/admin/equipment/4', { ...e, ...changes })
+  await update({ quantity: 2 })
+  const results = await Promise.all(
+    ['student', 'chen', 'zhou'].map((u) => book(u, 4, 16, 19, true)),
+  )
+  assert.deepEqual(results.map((r) => r.unit).sort(), [1, 2, null])
+  const wait = results.find((b) => b.state === 'waiting')
+  await update({ quantity: 3 })
+  assert.equal(await state(wait.id), 'confirmed')
+  const queued = await book('phy001', 4, 17, 18, true)
+  assert.equal(queued.state, 'waiting')
+  await request('admin', '/admin/equipment/4', { ...e, departments: [999999] }, 400)
+  assert.ok((await request('phy001', '/board')).equipment.some((e) => e.id === 4))
+  await update({ departments: [1, 3] })
+  assert.equal(await state(queued.id), 'invalid')
+  const latest = await request('phy001', '/board')
+  assert.ok(
+    !latest.equipment.some((e) => e.id === 4) && !latest.slots.some((s) => s.equipment_id === 4),
+  )
+  await book('phy001', 4, 19, 20, false, 403)
+  await update({ departments: [1, 2, 3] })
+  await book('phy001', 4, 19, 20)
+})
+test('注销后原会话失效', async () => {
   const old = cookies.admin
   await request('admin', '/logout', {})
   cookies.admin = old

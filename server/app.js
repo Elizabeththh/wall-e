@@ -17,6 +17,10 @@ const device = z.object({
   category: field(30),
   specs: field(500),
   level,
+  quantity: z.number().int().min(1).max(99),
+  departments: z
+    .array(z.number().int().positive().max(2147483647))
+    .refine((ids) => new Set(ids).size === ids.length),
   state: z.enum(['online', 'maintenance', 'offline']),
 })
 const booking = z.object({
@@ -41,12 +45,12 @@ export function createApp(pool) {
     if (token) {
       req.digest = hash(token)
       const { rows } = await pool.query(
-        `SELECT u.id,account,name,admin,
+        `SELECT u.id,account,u.name,admin,u.department_id,d.name AS department,
        coalesce((SELECT max(level) FROM applications WHERE user_id=u.id AND decision='approved'
        AND valid_until>=current_date),0) AS level,
        (SELECT max(blocked_until) FROM violations v JOIN bookings b ON b.id=v.booking_id
        WHERE b.user_id=u.id AND revoked_at IS NULL AND blocked_until>now()) AS blocked
-       FROM sessions s JOIN users u ON u.id=s.user_id WHERE digest=$1 AND expires_at>now()`,
+       FROM sessions s JOIN users u ON u.id=s.user_id JOIN departments d ON d.id=u.department_id WHERE digest=$1 AND expires_at>now()`,
         [req.digest],
       )
       req.user = rows[0]
@@ -85,20 +89,31 @@ export function createApp(pool) {
       [day],
     )
     if (!clock.valid) fail(400, '日期超出可预约范围')
-    const { rows: equipment } = await pool.query('SELECT * FROM equipment ORDER BY id')
-    const { rows: slots } = await pool.query(
-      `SELECT equipment_id,extract(hour from starts)::int AS start,
-     extract(hour from ends)::int AS end,coalesce(user_id=$2,false) AS mine
-     FROM bookings WHERE state='confirmed' AND starts>=$1::date AND starts<$1::date+1 ORDER BY starts`,
-      [clock.day, req.user?.id],
+    const user = req.user
+    if (!user) return res.json({ ...clock, user: null, equipment: [], slots: [] })
+    const { rows: equipment } = await pool.query(
+      `SELECT e.*,
+      CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
+      FROM equipment e WHERE $2 OR can_access($1,e.id) ORDER BY e.id`,
+      [user.id, user.admin],
     )
-    res.json({ ...clock, user: req.user ?? null, equipment, slots })
+    const { rows: slots } = await pool.query(
+      `SELECT equipment_id,unit,extract(hour from starts)::int AS start,
+     extract(hour from ends)::int AS end,user_id=$2 AS mine
+     FROM bookings WHERE state='confirmed' AND starts>=$1::date AND starts<$1::date+1
+     AND equipment_id=ANY($3::int[]) ORDER BY starts`,
+      [clock.day, user.id, equipment.map((e) => e.id)],
+    )
+    const departments = user.admin
+      ? (await pool.query('SELECT id,name FROM departments ORDER BY id')).rows
+      : undefined
+    res.json({ ...clock, user, equipment, slots, departments })
   })
   api.use((req, res, next) => (req.user ? next() : fail(401, '请先登录')))
   api.get('/records', async (req, res) => {
     const uid = req.user.admin ? null : req.user.id
     const { rows: bookings } = await pool.query(
-      `SELECT b.id,b.equipment_id,e.name,e.room,b.starts::date::text AS day,
+      `SELECT b.id,b.unit,b.equipment_id,e.name,e.room,b.starts::date::text AS day,
      extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
      b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
      JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
@@ -123,7 +138,7 @@ export function createApp(pool) {
   api.post('/bookings', async (req, res) => {
     const b = booking.parse(req.body)
     const { rows } = await pool.query(
-      `SELECT id,state FROM reserve($1,$2,$3::date+make_time($4,0,0),
+      `SELECT id,state,unit FROM reserve($1,$2,$3::date+make_time($4,0,0),
      $3::date+make_time($5,0,0),$6,$7)`,
       [req.user.id, b.equipment, b.date, b.start, b.end, b.purpose, b.queue],
     )
@@ -143,6 +158,52 @@ export function createApp(pool) {
     res.status(201).json({ ok: true })
   })
   api.use('/admin', (req, res, next) => (req.user.admin ? next() : fail(403, '需要管理员权限')))
+  api.get('/admin/users', async (req, res) => {
+    const { rows } = await pool.query(`SELECT u.id,u.account,u.name,u.admin,d.name AS department,
+      coalesce(max(a.level),0) AS level FROM users u JOIN departments d ON d.id=u.department_id
+      LEFT JOIN applications a ON a.user_id=u.id AND a.decision='approved' AND a.valid_until>=current_date
+      GROUP BY u.id,d.name ORDER BY u.id DESC`)
+    res.json(rows)
+  })
+  api.post('/admin/users', async (req, res) => {
+    const a = z
+      .object({
+        account: z
+          .string()
+          .trim()
+          .regex(/^[a-zA-Z0-9_.-]{3,32}$/),
+        name: field(40),
+        password: z
+          .string()
+          .min(8)
+          .max(64)
+          .refine((v) => Buffer.byteLength(v) <= 72 && v.trim().length >= 8),
+        department: field(50),
+        level: z.number().int().min(0).max(3),
+      })
+      .strict()
+      .parse(req.body)
+    const user = await transaction(pool, async (client) => {
+      await client.query('INSERT INTO departments(name) VALUES($1) ON CONFLICT DO NOTHING', [
+        a.department,
+      ])
+      const {
+        rows: [user],
+      } = await client.query(
+        `INSERT INTO users(account,name,password_hash,department_id)
+        SELECT $1,$2,crypt($3,gen_salt('bf',10)),id FROM departments WHERE name=$4 RETURNING id`,
+        [a.account, a.name, a.password, a.department],
+      )
+      if (a.level)
+        await client.query(
+          `INSERT INTO applications(user_id,level,proof,reviewer,reviewed_at,decision,feedback,valid_until)
+        VALUES($1,$2,'管理员开户核验',$3,now(),'approved','初始资质',current_date+365)`,
+          [user.id, a.level, req.user.id],
+        )
+      return user
+    })
+    res.status(201).json(user)
+  })
   api.post('/admin/applications/:id', async (req, res) => {
     const a = z
       .object({ decision: z.enum(['approved', 'rejected']), feedback: field(200) })
@@ -158,19 +219,31 @@ export function createApp(pool) {
   })
   api.post(['/admin/equipment', '/admin/equipment/:id'], async (req, res) => {
     const e = device.parse(req.body)
-    const args = [e.name, e.model, e.room, e.category, e.specs, e.level, e.state]
-    const result = req.params.id
-      ? await pool.query(
-          `UPDATE equipment SET name=$1,model=$2,room=$3,category=$4,specs=$5,
-     level=$6,state=$7 WHERE id=$8`,
-          [...args, id.parse(req.params.id)],
-        )
-      : await pool.query(
-          'INSERT INTO equipment(name,model,room,category,specs,level,state) VALUES($1,$2,$3,$4,$5,$6,$7)',
-          args,
-        )
-    if (!result.rowCount) fail(404, '设备不存在')
-    res.json({ ok: true })
+    const args = [e.name, e.model, e.room, e.category, e.specs, e.level, e.state, e.quantity]
+    const result = await transaction(pool, async (client) => {
+      const {
+        rows: [saved],
+      } = req.params.id
+        ? await client.query(
+            `UPDATE equipment SET name=$1,model=$2,room=$3,category=$4,specs=$5,
+          level=$6,state=$7,quantity=$8 WHERE id=$9 RETURNING id`,
+            [...args, id.parse(req.params.id)],
+          )
+        : await client.query(
+            `INSERT INTO equipment(name,model,room,category,specs,level,state,quantity)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+            args,
+          )
+      if (!saved) fail(404, '设备不存在')
+      await client.query('DELETE FROM equipment_access WHERE equipment_id=$1', [saved.id])
+      await client.query('INSERT INTO equipment_access SELECT $1,unnest($2::int[])', [
+        saved.id,
+        e.departments,
+      ])
+      await client.query('CALL promote_waiting($1)', [saved.id])
+      return saved
+    })
+    res.json(result)
   })
   api.post('/admin/violations', async (req, res) => {
     const v = z
@@ -209,10 +282,18 @@ export function createApp(pool) {
       return res.status(400).json({ error: '请检查输入格式、长度或日期' })
     if (error.status === 413) return res.status(413).json({ error: '输入过长' })
     if (error.status) return res.status(error.status).json({ error: error.message })
-    if (error.code === '42501') return res.status(403).json({ error: '无权操作此预约' })
+    if (error.code === '42501')
+      return res
+        .status(403)
+        .json({
+          error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
+        })
     if (error.code === 'P0001') return res.status(409).json({ error: error.message })
     if (error.code === '23P01')
       return res.status(409).json({ error: '时段冲突，请检查已有预约或候补' })
+    if (error.code === '23503') return res.status(400).json({ error: '院系不存在，请刷新后重试' })
+    if (error.constraint === 'users_account_key')
+      return res.status(409).json({ error: '账号已存在，请更换账号' })
     if (error.code === '23505')
       return res.status(409).json({ error: '已有待审申请或有效记录，请勿重复提交' })
     console.error(error)
