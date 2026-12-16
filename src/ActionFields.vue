@@ -1,11 +1,64 @@
 <script setup>
+import { ref } from 'vue'
 import { range, states } from './common'
-const props = defineProps({ type: String, form: Object })
+const props = defineProps({ type: String, form: Object, departments: Array })
 const data = props.form.values
 const row = props.form.row
+const custom = ref(false)
+function changeDepartment(event) {
+  custom.value = event.target.value === 'new'
+  data.department = custom.value ? '' : event.target.value
+}
 </script>
 <template>
-  <template v-if="type === '申请操作证'">
+  <template v-if="type === '注册账号'">
+    <label>姓名<input v-model.trim="data.name" autocomplete="off" required maxlength="40" /></label>
+    <label
+      >账号<input
+        v-model.trim="data.account"
+        autocomplete="off"
+        required
+        maxlength="32"
+        pattern="[a-zA-Z0-9_.\-]{3,32}"
+        title="3 至 32 位，可用英文字母、数字、点、下划线或短横线"
+        placeholder="3–32 位，字母、数字、点、下划线或短横线"
+    /></label>
+    <label
+      >初始密码<input
+        type="password"
+        autocomplete="new-password"
+        v-model="data.password"
+        required
+        minlength="8"
+        maxlength="64"
+        placeholder="至少 8 位，最长 72 字节"
+    /></label>
+    <label
+      >所在院系<select required @change="changeDepartment">
+        <option value="">选择院系</option>
+        <option v-for="d in departments" :key="d.id" :value="d.name">{{ d.name }}</option>
+        <option value="new">＋ 新建院系</option>
+      </select></label
+    >
+    <label v-if="custom"
+      >新院系名称<input v-model.trim="data.department" maxlength="50" required
+    /></label>
+    <label
+      >初始资质<select v-model="data.level">
+        <option :value="0">暂无操作证</option>
+        <option v-for="l in 3" :key="l" :value="l">L{{ l }} 操作证</option>
+      </select></label
+    >
+    <small
+      >{{ custom ? '新院系默认无仪器权限，开户后请到仪器管理授权。' : '' }}
+      {{
+        data.level
+          ? '请先核实培训凭证。开户后立即生效，有效期 365 天。'
+          : '用户登录后可在个人资料中申请操作证。'
+      }}</small
+    >
+  </template>
+  <template v-else-if="type === '申请操作证'">
     <label
       >操作证等级<select v-model="data.level">
         <option v-for="l in 3" :key="l" :value="l">L{{ l }}</option>
@@ -47,8 +100,20 @@ const row = props.form.row
   <div class="hint" v-else-if="type === '撤销违规'">
     确认撤销 {{ row.name }} 的违规记录「{{ row.reason }}」？本条记录引起的限制将解除。
   </div>
-  <template v-else-if="type.endsWith('设备')">
-    <label>设备名称<input v-model="data.name" maxlength="60" required /></label>
+  <template v-else-if="type.endsWith('仪器')">
+    <fieldset>
+      <legend>开放院系 · 已选 {{ data.departments.length }}</legend>
+      <div class="choices">
+        <label v-for="d in departments" :key="d.id"
+          ><input type="checkbox" v-model="data.departments" :value="d.id" />{{ d.name }}</label
+        >
+      </div>
+      <small v-if="!data.departments.length" class="warning"
+        >未选院系，只有管理员能看到此仪器。</small
+      >
+      <small v-else-if="row">撤权会使该院系的候补失效，保留已确认的预约。</small>
+    </fieldset>
+    <label>仪器名称<input v-model="data.name" maxlength="60" required /></label>
     <div class="pair">
       <label>型号<input v-model="data.model" maxlength="60" required /></label>
       <label>房间<input v-model="data.room" maxlength="50" required /></label>
@@ -60,13 +125,18 @@ const row = props.form.row
       >
     </div>
     <label>技术参数<textarea v-model="data.specs" maxlength="500" required></textarea></label>
-    <label
-      >设备状态<select v-model="data.state">
-        <option v-for="s in ['online', 'maintenance', 'offline']" :key="s" :value="s">
-          {{ states[s] }}
-        </option>
-      </select></label
-    >
+    <div class="pair">
+      <label
+        >台数<input type="number" min="1" max="99" required v-model.number="data.quantity" /></label
+      ><label
+        >仪器状态<select v-model="data.state">
+          <option v-for="s in ['online', 'maintenance', 'offline']" :key="s" :value="s">
+            {{ states[s] }}
+          </option>
+        </select></label
+      >
+    </div>
+    <small>同组共用型号、房间、状态与权限，按机号分配。扩容后会立即检查候补。</small>
   </template>
   <div v-else class="hint">
     {{ row.owner }} · {{ row.name }} #{{ row.id }}<br />{{ row.day }}　{{ range(row) }}<br />确认{{
