@@ -66,7 +66,14 @@ try {
       (el) => el === document.activeElement,
     ),
   )
-  await click('高效液相色谱仪 08:00 剩余 1 台')
+  const first = button('高效液相色谱仪 08:00 剩余 1 台')
+  await first.focus()
+  await page.keyboard.press('ArrowRight')
+  assert.ok(
+    await button('高效液相色谱仪 09:00 剩余 1 台').evaluate((el) => el === document.activeElement),
+  )
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
   await field('实验用途').fill('水样有机物检测')
   await shoot('booking')
   await submit('确认预约')
@@ -159,6 +166,11 @@ try {
   await wait('physics-001')
   await wait('L2 操作证')
   await shoot('profile-mobile')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(
+    await button('退出登录').evaluate((el) => getComputedStyle(el).transitionDuration),
+    '0s',
+  )
   await click('退出登录')
   await login('student')
   await shoot('mobile')

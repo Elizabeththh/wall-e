@@ -131,7 +131,7 @@ function action(type, row) {
         }}
         <small>{{ filtered.length }} 条</small>
       </h2>
-      <div class="inline controls">
+      <div class="inline controls" :class="{ single: page === 'profile' }">
         <select
           v-if="['users', 'equipment'].includes(page)"
           v-model="department"
@@ -146,12 +146,12 @@ function action(type, row) {
             {{ d.name }}
           </option>
         </select>
-        <label class="search"
+        <label v-if="page !== 'profile'" class="search"
           ><Search /><input
             aria-label="搜索记录"
             v-model="search"
             type="search"
-            placeholder="搜索名称、账号或编号"
+            :placeholder="page === 'equipment' ? '搜索仪器、型号或房间' : '搜索姓名、账号或编号'"
         /></label>
         <select v-if="page === 'bookings' && !cases" aria-label="筛选状态" v-model="status">
           <option value="">全部状态</option>
@@ -181,8 +181,7 @@ function action(type, row) {
     <article v-for="r in filtered" :key="r.id">
       <template v-if="page === 'users'">
         <div>
-          <strong>{{ r.name }}</strong
-          ><small>{{ r.account }}</small>
+          <strong>{{ r.name }}</strong><small>{{ r.account }}</small>
         </div>
         <div>{{ r.department }}</div>
         <span class="badge">{{ r.admin ? '管理员' : '普通用户' }}</span>

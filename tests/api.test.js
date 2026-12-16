@@ -78,6 +78,9 @@ test('审核仅一次有效，低等级证书不能预约高级设备，过期�
   await book('new', 2, 9, 10, false, 409)
   await book('new', 4, 9, 10)
   await query('UPDATE applications SET valid_until=current_date+1 WHERE id=4')
+  const board = await request('new', '/board?date=' + date)
+  assert.equal(board.user.level, 1)
+  assert.equal(board.day_level, 0)
   await book('new', 4, 11, 12, false, 409)
   await request('new', '/applications', { level: 3, proof: '申请升级' })
   const pending = (await request('new', '/records')).applications[0]

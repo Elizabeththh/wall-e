@@ -38,6 +38,13 @@ const days = computed(() => {
     }
   })
 })
+function moveHour(event) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (!step) return
+  event.preventDefault()
+  const items = [...event.currentTarget.querySelectorAll('button:enabled')]
+  items[items.indexOf(event.target) + step]?.focus()
+}
 function describe(e, h) {
   const stats = availability(props.board, e, h, h + 1)
   const label = stats.past
@@ -53,7 +60,7 @@ const devices = computed(() =>
   props.board.equipment
     .filter(
       (e) =>
-        (!qualified.value || e.level <= props.board.user.level) &&
+        (!qualified.value || e.level <= props.board.day_level) &&
         (!category.value || e.category === category.value) &&
         [e.name, e.model, e.room]
           .join(' ')
@@ -139,13 +146,20 @@ const devices = computed(() =>
         <strong>{{ e.name }} <ArrowUpRight /></strong>
         <span>{{ e.room }}　·　L{{ e.level }}　·　{{ e.quantity }} 台</span>
       </button>
-      <div v-if="e.state === 'online'" class="rail">
+      <div
+        v-if="e.state === 'online'"
+        class="rail"
+        @keydown="moveHour"
+        role="group"
+        :aria-label="e.name + '，左右键选择时段'"
+      >
         <button
           v-for="c in cells"
           :key="c.h"
           class="cell"
           :class="{ full: !c.free && !c.past, mine: c.mine, past: c.past }"
           :disabled="c.past"
+          :tabindex="c.h === cells.find((item) => !item.past)?.h ? 0 : -1"
           :title="c.label"
           :aria-label="c.label"
           @click="c.mine ? emit('records') : emit('select', e, c.h)"

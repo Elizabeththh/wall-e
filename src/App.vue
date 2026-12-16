@@ -130,7 +130,7 @@ const reason = computed(() => {
     return '该时段已开始，请选择未来的时段'
   if (available.value.mine) return '与已有预约重叠，请调整时间'
   if (user.value.blocked) return '当前账号处于停权期，请查看违规记录'
-  if (user.value.level < e.level) return '需要 L' + e.level + ' 或更高级操作证'
+  if (board.value.day_level < e.level) return '预约当天需要有效的 L' + e.level + ' 或更高级操作证'
   return ''
 })
 function select(e, h) {
@@ -192,6 +192,7 @@ function submit() {
           <button
             class="plain"
             aria-label="个人资料"
+            title="个人资料"
             :aria-current="page === 'profile' ? 'page' : undefined"
             @click="go('profile')"
           >
@@ -296,7 +297,7 @@ function submit() {
         </template>
         <button
           type="button"
-          v-if="reason && selected && user.level < selected.level && !user.admin"
+          v-if="reason && selected && board.day_level < selected.level && !user.admin"
           class="primary"
           @click="go('profile')"
         >

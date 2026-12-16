@@ -91,6 +91,12 @@ export function createApp(pool) {
     if (!clock.valid) fail(400, '日期超出可预约范围')
     const user = req.user
     if (!user) return res.json({ ...clock, user: null, equipment: [], slots: [] })
+    const {
+      rows: [{ day_level }],
+    } = await pool.query(
+      "SELECT coalesce(max(level),0) AS day_level FROM applications WHERE user_id=$1 AND decision='approved' AND valid_until>=$2::date",
+      [user.id, clock.day],
+    )
     const { rows: equipment } = await pool.query(
       `SELECT e.*,
       CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
@@ -107,7 +113,7 @@ export function createApp(pool) {
     const departments = user.admin
       ? (await pool.query('SELECT id,name FROM departments ORDER BY id')).rows
       : undefined
-    res.json({ ...clock, user, equipment, slots, departments })
+    res.json({ ...clock, user, day_level, equipment, slots, departments })
   })
   api.use((req, res, next) => (req.user ? next() : fail(401, '请先登录')))
   api.get('/records', async (req, res) => {
@@ -283,11 +289,9 @@ export function createApp(pool) {
     if (error.status === 413) return res.status(413).json({ error: '输入过长' })
     if (error.status) return res.status(error.status).json({ error: error.message })
     if (error.code === '42501')
-      return res
-        .status(403)
-        .json({
-          error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
-        })
+      return res.status(403).json({
+        error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
+      })
     if (error.code === 'P0001') return res.status(409).json({ error: error.message })
     if (error.code === '23P01')
       return res.status(409).json({ error: '时段冲突，请检查已有预约或候补' })
