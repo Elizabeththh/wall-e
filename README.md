@@ -65,3 +65,7 @@ npm run report
 - server/ 存放 HTTP 入口、接口、数据库连接和事务封装。
 - src/ 与 public/ 存放 Vue 组件、页面样式、图标和静态插图。
 - tests/ 存放接口与浏览器回归，scripts/ 存放初始化、性能实验与报告生成工具。
+
+## 吉祥物素材
+
+登录页使用 [Pixar《WALL-E》角色页](https://www.pixar.com/wall-e) 的[静态图](https://images.squarespace-cdn.com/content/v1/60241cb68df65b530cd84d95/8bc31c28-cb4d-49ef-840a-89fee5a22235/Walle7.jpg)，由 CSS 以高对比黑白显示。角色与图片归 Disney/Pixar 所有。本项目未取得公开再分发授权，公开发布前请确认授权或换用自有素材。

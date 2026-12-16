@@ -45,3 +45,15 @@ export async function api(path, body) {
   if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status })
   return data
 }
+
+export function availability(board, device, start, end) {
+  const slots = board.slots.filter(
+    (s) => s.equipment_id === device.id && s.start < end && s.end > start,
+  )
+  const free = device.quantity - new Set(slots.map((s) => s.unit)).size
+  return {
+    free,
+    mine: slots.some((s) => s.mine),
+    past: board.today === board.day && start <= board.hour,
+  }
+}

@@ -1,176 +1,170 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Search,
-  SlidersHorizontal,
-  Microscope,
-  FlaskConical,
-  ChartNoAxesCombined,
-  Atom,
-  Orbit,
-  Box,
-  MapPin,
-  Wrench,
   Plus,
-  ChevronDown,
+  Minus,
+  Check,
+  ArrowUpRight,
+  Wrench,
+  X,
 } from '@lucide/vue'
-import { range, shift, states, time, hours } from './common'
+import { shift, states, time, hours, availability } from './common'
 const props = defineProps({ board: Object })
-const emit = defineEmits(['date', 'select'])
-const icons = {
-  显微成像: Microscope,
-  色谱分析: FlaskConical,
-  光谱分析: ChartNoAxesCombined,
-  样品制备: Orbit,
-  材料表征: Atom,
-}
+const emit = defineEmits(['date', 'select', 'records'])
 const search = ref(''),
-  category = ref('')
+  category = ref(''),
+  qualified = ref(false)
+function reset() {
+  search.value = ''
+  category.value = ''
+  qualified.value = false
+}
+const days = computed(() => {
+  const { today, day } = props.board
+  const start = day < shift(today, 7) ? 0 : 7
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = shift(today, i + start)
+    return {
+      date,
+      label:
+        date === today
+          ? '今天'
+          : date === shift(today, 1)
+            ? '明天'
+            : '周' + '日一二三四五六'[new Date(date).getUTCDay()],
+    }
+  })
+})
+function describe(e, h) {
+  const stats = availability(props.board, e, h, h + 1)
+  const label = stats.past
+    ? '已过时'
+    : stats.mine
+      ? '我的预约'
+      : stats.free
+        ? '剩余 ' + stats.free + ' 台'
+        : '已满，可候补'
+  return { ...stats, h, label: e.name + ' ' + time(h) + ' ' + label }
+}
 const devices = computed(() =>
-  props.board.equipment.filter(
-    (e) =>
-      (!category.value || e.category === category.value) &&
-      [e.name, e.model, e.room].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()),
-  ),
+  props.board.equipment
+    .filter(
+      (e) =>
+        (!qualified.value || e.level <= props.board.user.level) &&
+        (!category.value || e.category === category.value) &&
+        [e.name, e.model, e.room]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.value.trim().toLowerCase()),
+    )
+    .map((e) => ({ e, cells: hours.map((h) => describe(e, h)) })),
 )
-const formatted = computed(() =>
-  new Date(props.board.day + 'T00:00Z').toLocaleDateString('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    weekday: 'short',
-    timeZone: 'Asia/Shanghai',
-  }),
-)
-const past = (h) => props.board.day === props.board.today && h <= props.board.hour
 </script>
 <template>
-  <section class="hero">
-    <h1>设备预约</h1>
-    <p>选择空闲时段预约设备，已占用时段可加入候补。</p>
-    <img src="/lab.svg" alt="实验台旁的 WALL-E" />
-  </section>
-  <div class="toolbar">
-    <div class="inline datebar">
-      <button
-        class="square"
-        aria-label="上一天"
-        :disabled="board.day === board.today"
-        @click="emit('date', shift(board.day, -1))"
-      >
-        <ChevronLeft />
-      </button>
-      <label class="day"
-        ><CalendarDays />{{ formatted
-        }}<input
-          aria-label="选择日期"
-          type="date"
-          :min="board.today"
-          :max="shift(board.today, 13)"
-          :value="board.day"
-          @input="$event.target.value && emit('date', $event.target.value)"
-          @click="$event.target.showPicker?.()"
-      /></label>
-      <button
-        class="square"
-        aria-label="下一天"
-        :disabled="board.day === shift(board.today, 13)"
-        @click="emit('date', shift(board.day, 1))"
-      >
-        <ChevronRight />
-      </button>
-      <button class="today" @click="emit('date', board.today)">今天</button>
+  <div class="between title">
+    <div class="inline">
+      <h1>仪器预约</h1>
+      <span class="badge yellow">{{ board.user.admin ? '全部院系' : board.user.department }}</span>
     </div>
     <div class="inline filters">
       <label class="search"
         ><Search /><input
           type="search"
           v-model="search"
-          placeholder="搜索设备、型号或房间"
-          aria-label="搜索设备"
+          placeholder="搜索仪器、型号或房间"
+          aria-label="搜索仪器"
       /></label>
-      <label class="filter"
-        ><SlidersHorizontal /><select aria-label="设备类别" v-model="category">
-          <option value="">全部类别</option>
-          <option v-for="item in new Set(board.equipment.map((e) => e.category))" :key="item">
-            {{ item }}
-          </option></select
-        ><ChevronDown
-      /></label>
-    </div>
-  </div>
-  <section class="panel calendar">
-    <div class="legend">
-      <h2>
-        预约日程 <small>{{ devices.length }} 台设备</small>
-      </h2>
-      <div class="inline keys">
-        <span>空闲</span><span>已占用</span><span>我的预约</span><span>维护 / 停用</span>
-      </div>
-    </div>
-    <div class="scroll">
-      <div class="gridrow head">
-        <div class="fixed">设备信息</div>
-        <div class="rail">
-          <span v-for="h in hours" :key="h">{{ time(h) }}</span><span class="last">22:00</span>
-        </div>
-      </div>
-      <div v-for="e in devices" :key="e.id" class="gridrow">
-        <button class="fixed device" @click="emit('select', e)">
-          <span class="icon" :class="'color' + ((e.id - 1) % 6)"
-            ><component :is="icons[e.category] || Box"
-          /></span>
-          <span
-            ><strong>{{ e.name }}</strong
-            ><small><MapPin />{{ e.room }}<i />L{{ e.level }}</small></span
-          >
-        </button>
-        <div v-if="e.state === 'online'" class="rail">
-          <button
-            class="cell"
-            v-for="h in hours"
-            :key="h"
-            :disabled="past(h)"
-            :aria-label="e.name + ' ' + time(h)"
-            @click="emit('select', e, h)"
-          >
-            <Plus />
-          </button>
-          <button
-            v-for="s in board.slots.filter((s) => s.equipment_id === e.id)"
-            :key="s.start"
-            class="slot"
-            :class="{ mine: s.mine, ended: past(s.start) }"
-            :style="{
-              left: ((s.start - 8) * 100) / 14 + '%',
-              width: 'calc(' + ((s.end - s.start) * 100) / 14 + '% - 8px)',
-            }"
-            :title="range(s)"
-            @click="emit('select', e, s.start, s.end)"
-          >
-            {{ s.end - s.start === 1 ? '1h' : range(s) }}
-          </button>
-        </div>
-        <button v-else class="closed" @click="emit('select', e)">
-          <Wrench />{{ states[e.state] }}
-        </button>
-      </div>
-    </div>
-    <div v-if="!devices.length" class="empty">
-      未找到匹配的设备
+      <select aria-label="仪器类别" v-model="category">
+        <option value="">全部类别</option>
+        <option v-for="item in new Set(board.equipment.map((e) => e.category))" :key="item">
+          {{ item }}
+        </option>
+      </select>
       <button
-        @click="
-          () => {
-            search = ''
-            category = ''
-          }
-        "
+        v-if="!board.user.admin"
+        class="compact"
+        :aria-pressed="qualified"
+        @click="qualified = !qualified"
       >
-        清除筛选
+        <Check v-if="qualified" />符合资质
       </button>
     </div>
+  </div>
+  <div class="week" aria-label="选择预约日期">
+    <button
+      aria-label="前七天"
+      :disabled="days[0].date === board.today"
+      @click="emit('date', shift(board.day, -7))"
+    >
+      <ChevronLeft />
+    </button>
+    <button
+      v-for="d in days"
+      :key="d.date"
+      :aria-label="d.date"
+      :aria-pressed="board.day === d.date"
+      @click="emit('date', d.date)"
+    >
+      <span>{{ d.label }}</span><strong>{{ d.date.slice(5).replace('-', '/') }}</strong>
+    </button>
+    <button
+      aria-label="后七天"
+      :disabled="days[0].date !== board.today"
+      @click="emit('date', shift(board.day, 7))"
+    >
+      <ChevronRight />
+    </button>
+  </div>
+  <section class="calendar">
+    <div class="between legend">
+      <h2>
+        {{ board.day.slice(0, 4) }} 年 {{ Number(board.day.slice(5, 7)) }} 月
+        {{ Number(board.day.slice(8)) }} 日
+      </h2>
+      <div class="inline keys">
+        <span><Plus />可预约</span><span><Minus />已满可候补</span><span><Check />我的预约</span>
+      </div>
+    </div>
+    <div class="gridrow head" aria-hidden="true">
+      <strong>仪器信息　/　{{ devices.length }} 种</strong>
+      <div class="rail">
+        <span v-for="h in hours" :key="h">{{ time(h) }}</span>
+      </div>
+    </div>
+    <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
+      <button class="device" @click="emit('select', e)">
+        <strong>{{ e.name }} <ArrowUpRight /></strong>
+        <span>{{ e.room }}　·　L{{ e.level }}　·　{{ e.quantity }} 台</span>
+      </button>
+      <div v-if="e.state === 'online'" class="rail">
+        <button
+          v-for="c in cells"
+          :key="c.h"
+          class="cell"
+          :class="{ full: !c.free && !c.past, mine: c.mine, past: c.past }"
+          :disabled="c.past"
+          :title="c.label"
+          :aria-label="c.label"
+          @click="c.mine ? emit('records') : emit('select', e, c.h)"
+        >
+          <span class="mobile-time">{{ time(c.h) }}</span>
+          <X v-if="c.past" /><Check v-else-if="c.mine" /><Minus v-else-if="!c.free" />
+          <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><Plus v-else />
+        </button>
+      </div>
+      <button v-else class="closed" @click="emit('select', e)">
+        <Wrench />{{ states[e.state] }}
+      </button>
+    </div>
+    <div v-if="!devices.length" class="empty">
+      <template v-if="board.equipment.length"
+        >未找到符合条件的仪器<button @click="reset">清除筛选</button></template
+      >
+      <template v-else>本院系暂未开放仪器，请联系管理员配置权限。</template>
+    </div>
+    <p v-else class="note">每格 1 小时，数字表示剩余台数。选择起始时段后可调整结束时间。</p>
   </section>
 </template>
