@@ -80,7 +80,7 @@
   7. 更新 `reserve(uid, eid, a, z, note, queue, qty int DEFAULT 1)`：
      - 校验 `qty BETWEEN 1 AND device.quantity`，超限抛错 `'预约台数不能超过设备总台数'`。
      - 调用 `free_units(eid, a, z, qty)`；若返回数量等于 `qty`，插入 `bookings(state='confirmed', quantity=qty, unit=assigned[1])` 并批量插入 `booking_units`；否则若 `queue=true`，插入 `bookings(state='waiting', quantity=qty, unit=NULL)`；否则抛错 `'可用台数不足，可调整台数或加入候补'`。
-  8. 更新 `promote_waiting(eid)`：按 FIFO 检查每条候补记录，若院系权限/资质失效或 `candidate.quantity > device.quantity`（例如管理员缩容设备台数后已无法满足该候补台数），将其标记为 `state = 'invalid'`（与现有院系撤权行为一致，实现者决策）；否则仅当 `free_units(eid, starts, ends, quantity)` 数量等于 `quantity` 时才将其更新为 `confirmed` 并写入全部 `booking_units`。
+  8. 更新 `promote_waiting(eid)`：按 FIFO 检查每条候补记录，若院系权限/资质不足或 `candidate.quantity > device.quantity`（例如管理员缩容设备台数后已无法满足该候补台数），在数据库中将其状态记为 `state = 'invalid'`，并记录简明的人性化原因（`invalid_reason`，如「设备可用台数已调整，无法满足预约数量」「所在院系暂未开放该仪器」「操作证等级不足或已过期」）；否则仅当 `free_units(eid, starts, ends, quantity)` 数量等于 `quantity` 时才将其更新为 `confirmed` 并写入全部 `booking_units`。
   9. 更新 `cancel_booking(actor, bid)`：取消时 `DELETE FROM booking_units WHERE booking_id = bid`，再调用 `promote_waiting(device.id)`。
   10. 更新 `schedule` 视图：补充 `b.quantity` 及 `units`（从 `booking_units` 聚合的有序 `int[]`）。
 - **后端接口（`server/app.js`）**：
@@ -110,6 +110,8 @@
     - 右列（状态与操作）：清透语义状态标签 + 单一操作按钮。
   - **「个人资料」**：顶部信息卡去掉纯黑块，改为深海蓝浅底高亮卡 + `L1 / L2 / L3` 资质阶梯可视化进度条与有效期展示。
   - **「仪器管理 / 用户管理 / 资质审核」**：统一为结构化三段式行，开放院系与资质等级使用紧凑标签展示，扫视即可获取关键信息。
+- **人性化交互与文案优化**：
+  - 数据库和代码内部保留 `invalid` 等清晰枚举标识，但**所有面向用户的 UI 状态、提示与报错文案均改为自然、温和、可引导下一步行动的表达**：例如将生硬的「资格失效」改为「候补已失效」，并在卡片上直接显示具体原因（`invalid_reason`）与「重新预约」等快捷引导；同步润色预约拦截提示、空状态提示与操作反馈，避免生硬的系统术语。
 
 ## 6. 留给实现者决定的细节
 
