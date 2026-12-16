@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-walle}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-walle2026}
+      POSTGRES_DB: ${POSTGRES_DB:-walle}
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-walle} -d ${POSTGRES_DB:-walle}']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '${PORT:-3000}:3000'
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-walle}:${POSTGRES_PASSWORD:-walle2026}@db:5432/${POSTGRES_DB:-walle}
+      HOST: 0.0.0.0
+      PORT: 3000
+      TZ: Asia/Shanghai
+      SECURE_COOKIE: ${SECURE_COOKIE:-0}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/board').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  pgdata:
