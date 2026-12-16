@@ -30,6 +30,7 @@ const booking = z.object({
   end: z.number().int().min(9).max(22),
   purpose: field(200),
   queue: z.boolean(),
+  quantity: z.number().int().min(1).max(99).default(1),
 })
 const cookie = { httpOnly: true, sameSite: 'strict', secure: process.env.SECURE_COOKIE === '1' }
 
@@ -104,10 +105,11 @@ export function createApp(pool) {
       [user.id, user.admin],
     )
     const { rows: slots } = await pool.query(
-      `SELECT equipment_id,unit,extract(hour from starts)::int AS start,
-     extract(hour from ends)::int AS end,user_id=$2 AS mine
-     FROM bookings WHERE state='confirmed' AND starts>=$1::date AND starts<$1::date+1
-     AND equipment_id=ANY($3::int[]) ORDER BY starts`,
+      `SELECT bu.equipment_id,bu.unit,extract(hour from bu.starts)::int AS start,
+     extract(hour from bu.ends)::int AS end,b.user_id=$2 AS mine,b.id AS booking_id
+     FROM booking_units bu JOIN bookings b ON b.id=bu.booking_id
+     WHERE b.state='confirmed' AND bu.starts>=$1::date AND bu.starts<$1::date+1
+     AND bu.equipment_id=ANY($3::int[]) ORDER BY bu.starts,bu.unit`,
       [clock.day, user.id, equipment.map((e) => e.id)],
     )
     const departments = user.admin
@@ -119,8 +121,8 @@ export function createApp(pool) {
   api.get('/records', async (req, res) => {
     const uid = req.user.admin ? null : req.user.id
     const { rows: bookings } = await pool.query(
-      `SELECT b.id,b.unit,b.equipment_id,e.name,e.room,b.starts::date::text AS day,
-     extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
+      `SELECT b.id,b.unit,b.units,b.quantity,b.invalid_reason,b.equipment_id,e.name,e.model,e.level,e.room,
+     b.starts::date::text AS day,extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
      b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
      JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
      ORDER BY b.id DESC`,
@@ -143,12 +145,22 @@ export function createApp(pool) {
   })
   api.post('/bookings', async (req, res) => {
     const b = booking.parse(req.body)
-    const { rows } = await pool.query(
-      `SELECT id,state,unit FROM reserve($1,$2,$3::date+make_time($4,0,0),
-     $3::date+make_time($5,0,0),$6,$7)`,
-      [req.user.id, b.equipment, b.date, b.start, b.end, b.purpose, b.queue],
+    const {
+      rows: [created],
+    } = await pool.query(
+      `SELECT id,state,unit,quantity FROM reserve($1,$2,$3::date+make_time($4,0,0),
+       $3::date+make_time($5,0,0),$6,$7,$8)`,
+      [req.user.id, b.equipment, b.date, b.start, b.end, b.purpose, b.queue, b.quantity],
     )
-    res.status(201).json(rows[0])
+    const units =
+      created.state === 'confirmed'
+        ? (
+            await pool.query('SELECT unit FROM booking_units WHERE booking_id=$1 ORDER BY unit', [
+              created.id,
+            ])
+          ).rows.map((r) => r.unit)
+        : []
+    res.status(201).json({ ...created, units })
   })
   api.post('/bookings/:id/cancel', async (req, res) => {
     await pool.query('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])

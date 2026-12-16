@@ -37,8 +37,13 @@ async function request(user, path, body, status) {
   else assert.ok(res.ok, JSON.stringify(data))
   return data
 }
-const book = (user, equipment, start, end, queue = false, status) =>
-  request(user, '/bookings', { equipment, date, start, end, purpose: '样品 A', queue }, status)
+const book = (user, equipment, start, end, queue = false, status, quantity) =>
+  request(
+    user,
+    '/bookings',
+    { equipment, date, start, end, purpose: '样品 A', queue, ...(quantity ? { quantity } : {}) },
+    status,
+  )
 const cancel = (user, id, status) => request(user, '/bookings/' + id + '/cancel', {}, status)
 const state = async (id) => (await query('SELECT status FROM schedule WHERE id=$1', [id]))[0].status
 
@@ -97,11 +102,14 @@ test('20 个并发请求只有一个占用，边界相接允许，排斥约束�
   assert.equal(results.filter((r) => r.status === 409).length, 19)
   await book('chen', 1, 8, 9)
   await book('zhou', 1, 11, 12)
+  const other = (
+    await query('SELECT id FROM bookings WHERE equipment_id<>1 LIMIT 1')
+  )[0]
   await assert.rejects(
     query(
-      `INSERT INTO bookings(equipment_id,user_id,starts,ends,state,purpose,unit)
-    VALUES (1,1,$1::date+time '10:00',$1::date+time '12:00','confirmed','direct',1)`,
-      [date],
+      `INSERT INTO booking_units(booking_id,equipment_id,unit,starts,ends)
+    VALUES ($2,1,1,$1::date+time '10:00',$1::date+time '12:00')`,
+      [date, other.id],
     ),
     { code: '23P01' },
   )
@@ -252,4 +260,47 @@ test('取消事务整体回滚，并发取消时只有一次递补', async () =>
     'confirmed',
     'waiting',
   ])
+})
+
+test('API 支持多台原子预约、返回机号数组、候补递补与缩容失效原因', async () => {
+  const b1 = await book('student', 4, 10, 12, false, 201, 2)
+  assert.equal(b1.state, 'confirmed')
+  assert.equal(b1.quantity, 2)
+  assert.deepEqual(b1.units, [1, 2])
+  const board = await request('student', '/board?date=' + date)
+  const mySlots = board.slots.filter((s) => s.equipment_id === 4 && s.start === 10 && s.mine)
+  assert.deepEqual(mySlots.map((s) => s.unit).sort(), [1, 2])
+  await book('chen', 4, 10, 12, false, 409, 2)
+  const w2 = await book('chen', 4, 10, 12, true, 201, 2)
+  assert.equal(w2.state, 'waiting')
+  assert.equal(w2.quantity, 2)
+  assert.deepEqual(w2.units, [])
+  await cancel('student', b1.id)
+  const chenRecords = (await request('chen', '/records')).bookings
+  const promoted = chenRecords.find((r) => r.id === w2.id)
+  assert.equal(promoted.status, 'confirmed')
+  assert.equal(promoted.quantity, 2)
+  assert.equal(promoted.units.length, 2)
+  await book('zhou', 4, 12, 13, true, 409, 5)
+  // 在新建的 3 台设备上验证缩容触发候补失效并附带友好原因
+  await request('admin', '/login', { account: 'admin', password: 'Wall-e2026' })
+  const dev4 = (await request('admin', '/board')).equipment.find((e) => e.id === 4)
+  const fresh = await request('admin', '/admin/equipment', {
+    ...dev4,
+    name: '多台测试仪',
+    quantity: 3,
+    departments: [1, 2, 3],
+  })
+  await book('student', fresh.id, 13, 14, false, 201, 1)
+  const w3 = await book('zhou', fresh.id, 13, 14, true, 201, 3)
+  assert.equal(w3.state, 'waiting')
+  await request('admin', '/admin/equipment/' + fresh.id, {
+    ...dev4,
+    name: '多台测试仪',
+    quantity: 2,
+    departments: [1, 2, 3],
+  })
+  const zhouRec = (await request('zhou', '/records')).bookings.find((r) => r.id === w3.id)
+  assert.equal(zhouRec.status, 'invalid')
+  assert.match(zhouRec.invalid_reason, /台数/)
 })
