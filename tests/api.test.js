@@ -102,9 +102,7 @@ test('20 个并发请求只有一个占用，边界相接允许，排斥约束�
   assert.equal(results.filter((r) => r.status === 409).length, 19)
   await book('chen', 1, 8, 9)
   await book('zhou', 1, 11, 12)
-  const other = (
-    await query('SELECT id FROM bookings WHERE equipment_id<>1 LIMIT 1')
-  )[0]
+  const other = (await query('SELECT id FROM bookings WHERE equipment_id<>1 LIMIT 1'))[0]
   await assert.rejects(
     query(
       `INSERT INTO booking_units(booking_id,equipment_id,unit,starts,ends)
@@ -134,11 +132,14 @@ test('候补按序，多段递补，拒绝越权、重复、二次取消', async
   await request('zhou', path, null, 404)
   const events = await request('chen', path)
   assert.deepEqual(await request('admin', path), events)
-  assert.deepEqual(events.map((e) => [e.previous_state, e.state, e.baseline]), [
-    [null, 'waiting', false],
-    ['waiting', 'confirmed', false],
-    ['confirmed', 'cancelled', false],
-  ])
+  assert.deepEqual(
+    events.map((e) => [e.previous_state, e.state, e.baseline]),
+    [
+      [null, 'waiting', false],
+      ['waiting', 'confirmed', false],
+      ['confirmed', 'cancelled', false],
+    ],
+  )
   assert.equal(await state(c.id), 'confirmed')
 })
 test('部分释放仍有冲突，退出候补后不递补；状态由视图推导', async () => {
@@ -312,4 +313,41 @@ test('API 支持多台原子预约、返回机号数组、候补递补与缩容�
   const zhouRec = (await request('zhou', '/records')).bookings.find((r) => r.id === w3.id)
   assert.equal(zhouRec.status, 'invalid')
   assert.match(zhouRec.invalid_reason, /台数/)
+})
+
+test('专项证与通用证分别审核，维护计划按权限展示并统计', async () => {
+  const template = (await request('admin', '/board')).equipment[0]
+  const { id } = await request('admin', '/admin/equipment', {
+    ...template,
+    name: '专项电镜',
+    level: 1,
+    quantity: 1,
+    specialized: true,
+    departments: [1],
+  })
+  const apply = { equipment: id, level: 1, proof: '专项培训' }
+  await request('chen', '/applications', apply, 403)
+  await book('student', id, 9, 11, false, 409)
+  await request('student', '/applications', apply, 201)
+  await request('student', '/applications', apply, 409)
+  const pending = (await request('student', '/records')).applications[0]
+  assert.equal(pending.scope_name, '专项电镜')
+  await request('admin', '/admin/applications/' + pending.id, {
+    decision: 'approved',
+    feedback: '已核验',
+  })
+  const plan = { equipment: id, date, start: 9, end: 11, unit: 1, reason: '光路校准' }
+  await request('student', '/admin/windows', plan, 403)
+  await request('student', '/admin/operations', null, 403)
+  const window = await request('admin', '/admin/windows', plan, 201)
+  const board = await request('student', '/board?date=' + date)
+  const slot = board.slots.find((s) => s.equipment_id === id)
+  assert.ok(slot.maintenance && !slot.reason)
+  assert.equal(board.equipment.find((e) => e.id === id).day_level, 1)
+  const b = await book('student', id, 9, 11, true)
+  assert.equal(b.state, 'waiting')
+  await request('admin', '/admin/windows/' + window.id + '/cancel', {})
+  assert.equal(await state(b.id), 'confirmed')
+  const { daily } = await request('admin', '/admin/operations')
+  assert.equal(daily.find((d) => d.equipment_id === id && d.day === date).rate, 14.3)
 })

@@ -18,6 +18,7 @@ const device = z.object({
   category: field(30),
   specs: field(500),
   level,
+  specialized: z.boolean().optional(),
   quantity: z.number().int().min(1).max(99),
   departments: z
     .array(z.number().int().positive().max(2147483647))
@@ -48,8 +49,7 @@ export function createApp(pool) {
       req.digest = hash(token)
       const { rows } = await pool.query(
         `SELECT u.id,account,u.name,admin,u.department_id,d.name AS department,
-       coalesce((SELECT max(level) FROM applications WHERE user_id=u.id AND decision='approved'
-       AND valid_until>=current_date),0) AS level,
+       certificate_level(u.id,NULL,current_date) AS level,
        (SELECT max(blocked_until) FROM violations v JOIN bookings b ON b.id=v.booking_id
        WHERE b.user_id=u.id AND revoked_at IS NULL AND blocked_until>now()) AS blocked
        FROM sessions s JOIN users u ON u.id=s.user_id JOIN departments d ON d.id=u.department_id WHERE digest=$1 AND expires_at>now()`,
@@ -95,20 +95,29 @@ export function createApp(pool) {
     if (!user) return res.json({ ...clock, user: null, equipment: [], slots: [] })
     const {
       rows: [{ day_level }],
-    } = await pool.query(
-      "SELECT coalesce(max(level),0) AS day_level FROM applications WHERE user_id=$1 AND decision='approved' AND valid_until>=$2::date",
-      [user.id, clock.day],
-    )
+    } = await pool.query('SELECT certificate_level($1,NULL,$2::date) AS day_level', [
+      user.id,
+      clock.day,
+    ])
     const { rows: equipment } = await pool.query(
-      `SELECT e.*,
+      `SELECT e.*, certificate_level($1,CASE WHEN e.specialized THEN e.id END,$3::date) AS day_level,
       CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
       FROM equipment e WHERE $2 OR can_access($1,e.id) ORDER BY e.id`,
-      [user.id, user.admin],
+      [user.id, user.admin, clock.day],
     )
-    const { rows: slots } = await pool.query(
-      slotsQuery,
-      [clock.day, user.id, equipment.map((e) => e.id)],
+    const { rows: slots } = await pool.query(slotsQuery, [
+      clock.day,
+      user.id,
+      equipment.map((e) => e.id),
+    ])
+    const windows = await pool.query(
+      `SELECT equipment_id,unit,extract(hour from starts)::int AS start,
+        extract(hour from ends)::int AS end,true AS maintenance
+       FROM maintenance_windows WHERE starts>=$1::date AND starts<$1::date+1
+       AND equipment_id=ANY($2::int[])`,
+      [clock.day, equipment.map((e) => e.id)],
     )
+    slots.push(...windows.rows)
     const departments = user.admin
       ? (await pool.query('SELECT id,name FROM departments ORDER BY id')).rows
       : undefined
@@ -126,8 +135,8 @@ export function createApp(pool) {
       [uid],
     )
     const { rows: applications } = await pool.query(
-      `SELECT a.*,a.valid_until::text AS expiry,u.name,u.account,r.name AS reviewer_name
-     FROM applications a JOIN users u ON u.id=a.user_id LEFT JOIN users r ON r.id=a.reviewer
+      `SELECT a.*,e.name AS scope_name,a.valid_until::text AS expiry,u.name,u.account,r.name AS reviewer_name
+     FROM applications a LEFT JOIN equipment e ON e.id=a.equipment_id JOIN users u ON u.id=a.user_id LEFT JOIN users r ON r.id=a.reviewer
      WHERE ($1::int IS NULL OR a.user_id=$1) ORDER BY a.id DESC`,
       [uid],
     )
@@ -174,19 +183,52 @@ export function createApp(pool) {
     res.json({ ok: true })
   })
   api.post('/applications', async (req, res) => {
-    const a = z.object({ level, proof: field(300) }).parse(req.body)
-    await pool.query('INSERT INTO applications(user_id,level,proof) VALUES($1,$2,$3)', [
-      req.user.id,
-      a.level,
-      a.proof,
-    ])
+    const a = z.object({ level, proof: field(300), equipment: id.nullish() }).parse(req.body)
+    const result = await pool.query(
+      `INSERT INTO applications(user_id,level,proof,equipment_id)
+       SELECT $1,$2,$3,$4::int WHERE $4::int IS NULL OR EXISTS (
+         SELECT FROM equipment WHERE id=$4 AND specialized AND can_access($1,id))`,
+      [req.user.id, a.level, a.proof, a.equipment],
+    )
+    if (!result.rowCount) fail(403, '该仪器未开放专项申请')
     res.status(201).json({ ok: true })
   })
   api.use('/admin', (req, res, next) => (req.user.admin ? next() : fail(403, '需要管理员权限')))
+  api.get('/admin/operations', async (req, res) => {
+    const { rows: daily } = await pool.query(
+      `SELECT equipment_id,day::text,booked,capacity,service,
+        round(100.0*booked/nullif(capacity,0),1)::float AS rate
+       FROM daily_capacity ORDER BY equipment_id,day`,
+    )
+    const { rows: windows } = await pool.query(
+      `SELECT id,equipment_id,unit,starts::date::text AS day,reason,
+        extract(hour FROM starts)::int AS start,extract(hour FROM ends)::int AS end,
+        starts>localtimestamp AS cancellable
+       FROM maintenance_windows WHERE ends>localtimestamp ORDER BY starts,unit`,
+    )
+    res.json({ daily, windows })
+  })
+  api.post('/admin/windows', async (req, res) => {
+    const w = booking
+      .pick({ equipment: true, date: true, start: true, end: true })
+      .extend({ unit: id, reason: field(200) })
+      .parse(req.body)
+    if (w.start >= w.end) fail(400, '维护结束时间须晚于开始时间')
+    const { rows } = await pool.query(
+      `INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+       VALUES ($1,$2,$3::date+make_time($4,0,0),$3::date+make_time($5,0,0),$6,$7) RETURNING id`,
+      [w.equipment, w.unit, w.date, w.start, w.end, w.reason, req.user.id],
+    )
+    res.status(201).json(rows[0])
+  })
+  api.post('/admin/windows/:id/cancel', async (req, res) => {
+    await pool.query('CALL cancel_window($1)', [id.parse(req.params.id)])
+    res.json({ ok: true })
+  })
   api.get('/admin/users', async (req, res) => {
     const { rows } = await pool.query(`SELECT u.id,u.account,u.name,u.admin,d.name AS department,
       coalesce(max(a.level),0) AS level FROM users u JOIN departments d ON d.id=u.department_id
-      LEFT JOIN applications a ON a.user_id=u.id AND a.decision='approved' AND a.valid_until>=current_date
+      LEFT JOIN applications a ON a.user_id=u.id AND a.equipment_id IS NULL AND a.decision='approved' AND a.valid_until>=current_date
       GROUP BY u.id,d.name ORDER BY u.id DESC`)
     res.json(rows)
   })
@@ -244,19 +286,29 @@ export function createApp(pool) {
   })
   api.post(['/admin/equipment', '/admin/equipment/:id'], async (req, res) => {
     const e = device.parse(req.body)
-    const args = [e.name, e.model, e.room, e.category, e.specs, e.level, e.state, e.quantity]
+    const args = [
+      e.name,
+      e.model,
+      e.room,
+      e.category,
+      e.specs,
+      e.level,
+      e.state,
+      e.quantity,
+      e.specialized,
+    ]
     const result = await transaction(pool, async (client) => {
       const {
         rows: [saved],
       } = req.params.id
         ? await client.query(
             `UPDATE equipment SET name=$1,model=$2,room=$3,category=$4,specs=$5,
-          level=$6,state=$7,quantity=$8 WHERE id=$9 RETURNING id`,
+          level=$6,state=$7,quantity=$8,specialized=coalesce($9,specialized) WHERE id=$10 RETURNING id`,
             [...args, id.parse(req.params.id)],
           )
         : await client.query(
-            `INSERT INTO equipment(name,model,room,category,specs,level,state,quantity)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+            `INSERT INTO equipment(name,model,room,category,specs,level,state,quantity,specialized)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9,false)) RETURNING id`,
             args,
           )
       if (!saved) fail(404, '设备不存在')
@@ -312,6 +364,8 @@ export function createApp(pool) {
         error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
       })
     if (error.code === 'P0001') return res.status(409).json({ error: error.message })
+    if (error.code === '23P01' && error.table === 'maintenance_windows')
+      return res.status(409).json({ error: '该机号已有重叠维护计划' })
     if (error.code === '23P01')
       return res.status(409).json({ error: '时段冲突，请检查已有预约或候补' })
     if (error.code === '23503') return res.status(400).json({ error: '院系不存在，请刷新后重试' })
