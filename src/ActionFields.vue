@@ -192,6 +192,9 @@ function changeDepartment(event) {
     </div>
     <small>同组共用型号、房间、状态与权限，按机号分配。扩容后会立即检查候补。</small>
   </template>
+  <div v-else-if="type === '预约签到'" class="hint">
+    确认已到达 {{ row.room }}，为 {{ row.name }} 的预约 #{{ row.id }} 签到？
+  </div>
   <div v-else class="hint">
     <strong>{{ row.name }}</strong> · #{{ row.id }}（{{ row.quantity || 1 }} 台{{
       row.units?.length ? ' · ' + formatUnits(row.units) : ''

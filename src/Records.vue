@@ -1,4 +1,5 @@
 <script setup>
+import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
 import { Search, Plus, ShieldCheck, RefreshCw } from '@lucide/vue'
 import { shift, range, stamp, states, weekday, formatUnits } from './common'
@@ -24,7 +25,7 @@ const list = computed(() =>
 const filtered = computed(() =>
   list.value.filter(
     (x) =>
-      (!status.value || x.status === status.value) &&
+      (!status.value || x.status === status.value || x.attendance === status.value) &&
       (!department.value ||
         (props.page === 'equipment'
           ? x.departments.includes(department.value)
@@ -112,6 +113,7 @@ function toggle() {
 function action(type, row) {
   const id = row?.id
   const paths = {
+    预约签到: '/bookings/' + id + '/check-in',
     安排维护: '/admin/windows',
     撤销维护: '/admin/windows/' + id + '/cancel',
     取消预约: '/bookings/' + id + '/cancel',
@@ -178,6 +180,11 @@ function unitBadge(r) {
     </div>
   </section>
 
+  <Activity
+    v-if="page === 'bookings' && admin"
+    :departments="records.departments"
+    :events="records.events"
+  />
   <dl v-if="page === 'profile'" class="profile">
     <div>
       <dt>姓名</dt>
@@ -248,6 +255,9 @@ function unitBadge(r) {
               'confirmed',
               'waiting',
               'running',
+              'open',
+              'present',
+              'missed',
               'completed',
               'cancelled',
               'expired',
@@ -334,6 +344,17 @@ function unitBadge(r) {
             用途：{{ r.purpose }}
             <template v-if="admin"> · 预约人：{{ r.owner }}（{{ r.account }}）</template>
           </div>
+          <div v-if="r.attendance" class="record-sub">
+            <span class="pill" :class="{ amber: r.attendance === 'missed' }">{{
+              states[r.attendance]
+            }}</span>
+            <template v-if="r.checked_at"> · {{ stamp(r.checked_at) }}</template>
+            <template v-else-if="r.attendance === 'upcoming' || r.attendance === 'open'">
+              · 请在 {{ String(r.start).padStart(2, '0') }}:00 至
+              {{ String(r.start).padStart(2, '0') }}:15 前签到</template
+            >
+            <template v-else> · 待人工核实，不自动停权</template>
+          </div>
           <div v-if="r.status === 'invalid'" class="reason-note">
             <span>{{
               r.invalid_reason || '原候补条件已变更，未能自动生效，可重新查看排期。'
@@ -348,6 +369,13 @@ function unitBadge(r) {
           </div>
         </div>
         <div class="record-side">
+          <button
+            v-if="r.attendance === 'open' && !admin"
+            class="primary"
+            @click="action('预约签到', r)"
+          >
+            签到
+          </button>
           <span class="badge" :class="r.status">{{ states[r.status] }}</span>
           <button
             v-if="['confirmed', 'waiting'].includes(r.status)"

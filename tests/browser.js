@@ -129,6 +129,11 @@ try {
     2,
   )
   await click('预约管理')
+  await page.getByText('院系预约与签到 · 近 30 天').click()
+  await wait('签到率')
+  await page.getByText('操作审计 · 最近 50 条').click()
+  await page.locator('.activity details details').first().waitFor()
+  await shoot('activity')
   await field('筛选状态').selectOption('completed')
   await click('登记违规')
   await field('违规原因').fill('未按要求清洁设备')
@@ -221,6 +226,16 @@ try {
   await click('退出候补')
   await submit()
   assert.equal(await page.locator('article .waiting').count(), 0)
+  await pool.query(
+    "SELECT id FROM reserve(1,2,current_date+1+time '10:00',current_date+1+time '11:00','签到验证',false)",
+  )
+  await pool.query(`CREATE OR REPLACE FUNCTION attendance_clock() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$
+    SELECT (current_date+1+time '10:05') AT TIME ZONE 'Asia/Shanghai'
+  $$`)
+  await click('刷新')
+  await click('签到')
+  await submit()
+  await wait('已签到')
   assert.deepEqual(errors, [])
   console.log('桌面与手机预约、取消、资质、违规、设备、候补流程通过')
 } catch (error) {

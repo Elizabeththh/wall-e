@@ -2,6 +2,10 @@ export const hours = Array.from({ length: 14 }, (_, i) => 8 + i)
 export const time = (h) => String(h).padStart(2, '0') + ':00'
 export const range = (b) => time(b.start) + ' – ' + time(b.end)
 export const states = {
+  upcoming: '待签到',
+  open: '可签到',
+  present: '已签到',
+  missed: '超时未签到',
   online: '开放预约',
   maintenance: '维护中',
   offline: '已停用',
