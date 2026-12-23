@@ -155,3 +155,23 @@ test('审计按北京时间月界归档，原子回滚、幂等、全历史可�
   assert.deepEqual(names, ['audit_archive_202002'])
   t.diagnostic('3 个月分区，仅扫描 ' + names.join(','))
 })
+
+test('机时账目防止直接篡改，调院后取消仍退回原院系', async (t) => {
+  const pool = await fixture(t)
+  const q = async (sql) => (await pool.query(sql)).rows
+  await q('CALL set_quota(4,1,current_date+9,4)')
+  const [{ id }] = await q(
+    "SELECT id FROM reserve(1,4,current_date+9+time '09:00',current_date+9+time '11:00','实验',false,2)",
+  )
+  for (const sql of [
+    'DELETE FROM booking_departments',
+    'UPDATE quota_days SET used=0',
+    'TRUNCATE quota_days',
+  ]) {
+    await assert.rejects(q(sql), { code: '23514' })
+  }
+  await q('UPDATE users SET department_id=3 WHERE id=1')
+  await q('CALL cancel_booking(1,' + id + ')')
+  assert.deepEqual(await q('SELECT remaining_hours(4,1,current_date+9) AS n'), [{ n: 4 }])
+  assert.deepEqual(await q('SELECT * FROM accounting_errors'), [])
+})

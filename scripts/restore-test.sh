@@ -28,6 +28,13 @@ BEGIN
   IF EXISTS (SELECT FROM bookings b WHERE b.state IS DISTINCT FROM
       (SELECT e.state FROM booking_events e WHERE e.booking_id=b.id ORDER BY id DESC LIMIT 1))
     THEN RAISE EXCEPTION '预约事件和主单不符'; END IF;
+  IF to_regclass('public.accounting_errors') IS NOT NULL THEN
+    IF EXISTS (SELECT FROM accounting_errors) THEN RAISE EXCEPTION '配额对账失败'; END IF;
+    IF EXISTS (SELECT FROM department_readers) THEN RAISE EXCEPTION '恢复库含有报表授权'; END IF;
+    IF EXISTS (SELECT id FROM audit_history GROUP BY id HAVING count(*)>1)
+      THEN RAISE EXCEPTION '归档审计编号重复'; END IF;
+    RAISE NOTICE '归档记录 %，月报行数 %',(SELECT count(*) FROM audit_archive),(SELECT count(*) FROM monthly_usage);
+  END IF;
   IF to_regclass('public.calendar_errors') IS NOT NULL THEN
     IF EXISTS (SELECT FROM calendar_errors) THEN RAISE EXCEPTION '日历与业务数据不一致'; END IF;
   ELSIF EXISTS (SELECT FROM booking_units b JOIN maintenance_windows w

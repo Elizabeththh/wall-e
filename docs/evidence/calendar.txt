@@ -2,4 +2,4 @@
 > db:verify
 > node scripts/verify-calendar.js
 
-{"intervals":11760,"wrong_units":0,"allocation_errors":0,"calendar_errors":0,"history_errors":0}
+{"intervals":11760,"wrong_units":0,"allocation_errors":0,"accounting_errors":0,"calendar_errors":0,"history_errors":0}

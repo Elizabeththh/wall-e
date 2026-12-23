@@ -26,6 +26,7 @@ WITH requests AS (
 SELECT count(*)::int AS intervals,
        count(*) FILTER (WHERE actual<>expected)::int AS wrong_units,
        (SELECT count(*)::int FROM allocation_errors) AS allocation_errors,
+       (SELECT count(*)::int FROM accounting_errors) AS accounting_errors,
        (SELECT count(*)::int FROM calendar_errors) AS calendar_errors,
        (SELECT count(*)::int FROM bookings b WHERE b.state IS DISTINCT FROM
           (SELECT state FROM booking_events WHERE booking_id=b.id ORDER BY id DESC LIMIT 1)

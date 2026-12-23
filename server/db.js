@@ -42,6 +42,7 @@ const migrations = [
   ['unit_gaps', 'suggestions'],
   ['monthly_usage', 'monthly'],
   ['audit_archive', 'archive'],
+  ['accounting_errors', 'accounting'],
 ]
 
 export async function initialize(pool) {

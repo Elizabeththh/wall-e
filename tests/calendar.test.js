@@ -88,6 +88,7 @@ test('全时段独立核验能发现同台数但机号错误的分配', async (t
     allocation_errors: 0,
     calendar_errors: 0,
     history_errors: 0,
+    accounting_errors: 0,
   })
   await transaction(pool, async (client) => {
     // Inject a wrong machine number only in this disposable schema.
