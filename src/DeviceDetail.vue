@@ -55,6 +55,10 @@ async function findSlots() {
     finding.value = false
   }
 }
+function chooseSlot(slot) {
+  start.value = slot.start_hour
+  end.value = slot.end_hour
+}
 function pickDefaultStart() {
   const first = hours.find((h) => {
     const a = availability(props.board, props.device, h, h + 1)
@@ -309,10 +313,7 @@ function submitBooking() {
           v-for="o in options"
           type="button"
           :key="o.start_hour"
-          @click="
-            start = o.start_hour
-            end = o.end_hour
-          "
+          @click="chooseSlot(o)"
         >
           {{ time(o.start_hour) }} – {{ time(o.end_hour) }} · {{ formatUnits(o.units) }}
         </button>
