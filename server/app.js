@@ -123,7 +123,16 @@ export function createApp(pool) {
       : undefined
     res.json({ ...clock, user, day_level, equipment, slots, departments })
   })
-  api.use((req, res, next) => (req.user ? next() : fail(401, '请先登录')))
+  api.use((req, res, next) => {
+    if (!req.user) fail(401, '请先登录')
+    req.transact = (run) =>
+      transaction(pool, async (client) => {
+        await client.query("SELECT set_config('walle.actor',$1,true)", [String(req.user.id)])
+        return run(client)
+      })
+    req.write = (sql, args) => req.transact((client) => client.query(sql, args))
+    next()
+  })
   api.get('/records', async (req, res) => {
     const uid = req.user.admin ? null : req.user.id
     const { rows: bookings } = await pool.query(
@@ -164,7 +173,7 @@ export function createApp(pool) {
     const b = booking.parse(req.body)
     const {
       rows: [created],
-    } = await pool.query(
+    } = await req.write(
       `SELECT id,state,unit,quantity FROM reserve($1,$2,$3::date+make_time($4,0,0),
        $3::date+make_time($5,0,0),$6,$7,$8)`,
       [req.user.id, b.equipment, b.date, b.start, b.end, b.purpose, b.queue, b.quantity],
@@ -180,16 +189,16 @@ export function createApp(pool) {
     res.status(201).json({ ...created, units })
   })
   api.post('/bookings/:id/check-in', async (req, res) => {
-    await pool.query('CALL check_in($1,$2)', [req.user.id, id.parse(req.params.id)])
+    await req.write('CALL check_in($1,$2)', [req.user.id, id.parse(req.params.id)])
     res.json({ ok: true })
   })
   api.post('/bookings/:id/cancel', async (req, res) => {
-    await pool.query('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])
+    await req.write('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])
     res.json({ ok: true })
   })
   api.post('/applications', async (req, res) => {
     const a = z.object({ level, proof: field(300), equipment: id.nullish() }).parse(req.body)
-    const result = await pool.query(
+    const result = await req.write(
       `INSERT INTO applications(user_id,level,proof,equipment_id)
        SELECT $1,$2,$3,$4::int WHERE $4::int IS NULL OR EXISTS (
          SELECT FROM equipment WHERE id=$4 AND specialized AND can_access($1,id))`,
@@ -199,6 +208,19 @@ export function createApp(pool) {
     res.status(201).json({ ok: true })
   })
   api.use('/admin', (req, res, next) => (req.user.admin ? next() : fail(403, '需要管理员权限')))
+  api.get('/admin/audit', async (req, res) => {
+    const cursor = z
+      .string()
+      .regex(/^[1-9]\d{0,18}$/)
+      .optional()
+      .parse(req.query.before)
+    const { rows } = await pool.query(
+      `SELECT a.*,u.account FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id
+       WHERE $1::bigint IS NULL OR a.id<$1 ORDER BY a.id DESC LIMIT 50`,
+      [cursor],
+    )
+    res.json(rows)
+  })
   api.get('/admin/departments', async (req, res) => {
     res.json((await pool.query('SELECT * FROM department_usage ORDER BY hours DESC,id')).rows)
   })
@@ -222,7 +244,7 @@ export function createApp(pool) {
       .extend({ unit: id, reason: field(200) })
       .parse(req.body)
     if (w.start >= w.end) fail(400, '维护结束时间须晚于开始时间')
-    const { rows } = await pool.query(
+    const { rows } = await req.write(
       `INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
        VALUES ($1,$2,$3::date+make_time($4,0,0),$3::date+make_time($5,0,0),$6,$7) RETURNING id`,
       [w.equipment, w.unit, w.date, w.start, w.end, w.reason, req.user.id],
@@ -230,7 +252,7 @@ export function createApp(pool) {
     res.status(201).json(rows[0])
   })
   api.post('/admin/windows/:id/cancel', async (req, res) => {
-    await pool.query('CALL cancel_window($1)', [id.parse(req.params.id)])
+    await req.write('CALL cancel_window($1)', [id.parse(req.params.id)])
     res.json({ ok: true })
   })
   api.get('/admin/users', async (req, res) => {
@@ -258,7 +280,7 @@ export function createApp(pool) {
       })
       .strict()
       .parse(req.body)
-    const user = await transaction(pool, async (client) => {
+    const user = await req.transact(async (client) => {
       await client.query('INSERT INTO departments(name) VALUES($1) ON CONFLICT DO NOTHING', [
         a.department,
       ])
@@ -283,7 +305,7 @@ export function createApp(pool) {
     const a = z
       .object({ decision: z.enum(['approved', 'rejected']), feedback: field(200) })
       .parse(req.body)
-    const result = await pool.query(
+    const result = await req.write(
       `UPDATE applications SET reviewer=$1,reviewed_at=now(),decision=$2,feedback=$3,
      valid_until=CASE WHEN $2='approved' THEN current_date+365 END
      WHERE id=$4 AND decision IS NULL AND user_id<>$1`,
@@ -305,7 +327,7 @@ export function createApp(pool) {
       e.quantity,
       e.specialized,
     ]
-    const result = await transaction(pool, async (client) => {
+    const result = await req.transact(async (client) => {
       const {
         rows: [saved],
       } = req.params.id
@@ -334,7 +356,7 @@ export function createApp(pool) {
     const v = z
       .object({ booking: id, reason: field(200), days: z.number().int().min(0).max(90) })
       .parse(req.body)
-    await transaction(pool, async (client) => {
+    await req.transact(async (client) => {
       const found = await client.query(
         `SELECT u.id FROM schedule b JOIN users u ON u.id=b.user_id
        WHERE b.id=$1 AND b.status IN ('running','completed') FOR UPDATE OF u`,
@@ -350,7 +372,7 @@ export function createApp(pool) {
     res.status(201).json({ ok: true })
   })
   api.post('/admin/violations/:id/revoke', async (req, res) => {
-    const result = await pool.query(
+    const result = await req.write(
       'UPDATE violations SET revoked_at=now(),revoked_by=$1 WHERE id=$2 AND revoked_at IS NULL',
       [req.user.id, id.parse(req.params.id)],
     )

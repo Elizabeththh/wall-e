@@ -393,3 +393,28 @@ test('签到边界、本人权限、并发防重、院系统计与旧单豁免',
   assert.ok(departments.some((d) => d.name === '化学学院' && d.hours > 0))
   assert.ok(departments.some((d) => d.hours === 0 && d.attendance_rate === null))
 })
+
+test('审计绑定会话与事务，记录管理员取消和自动递补，回滚不留记录', async () => {
+  await request('student', '/admin/audit', null, 403)
+  const a = await book('student', 3, 20, 21)
+  const w = await book('chen', 3, 20, 21, true)
+  await cancel('admin', a.id)
+  const rows = await request('admin', '/admin/audit')
+  const [promote, cancellation] = rows
+  assert.equal(promote.transaction_id, cancellation.transaction_id)
+  assert.equal(promote.account, 'admin')
+  assert.equal(promote.object_id, w.id)
+  assert.equal(promote.before_data.state, 'waiting')
+  assert.equal(promote.after_data.state, 'confirmed')
+  assert.equal(cancellation.object_id, a.id)
+  assert.equal(cancellation.after_data.state, 'cancelled')
+  assert.ok(!JSON.stringify(rows).match(/password_hash|proof|purpose|digest/))
+  const older = await request('admin', '/admin/audit?before=' + cancellation.id)
+  assert.equal(older[0].account, 'chen')
+  await assert.rejects(query('UPDATE bookings SET quantity=99 WHERE id=$1', [w.id]), {
+    code: '23514',
+  })
+  assert.equal((await request('admin', '/admin/audit'))[0].id, promote.id)
+  await query('UPDATE equipment SET specs=specs WHERE id=1')
+  assert.equal((await request('admin', '/admin/audit'))[0].actor_id, null)
+})
