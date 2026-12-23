@@ -58,6 +58,47 @@ function changeDepartment(event) {
       }}</small
     >
   </template>
+  <template v-else-if="type === '设置机时配额'">
+    <strong>{{ row.name }}</strong>
+    <label
+      >配额院系<select required v-model="data.department">
+        <option
+          v-for="d in departments.filter((x) => row.departments.includes(x.id))"
+          :key="d.id"
+          :value="d.id"
+        >
+          {{ d.name }}
+        </option>
+      </select></label
+    >
+    <label
+      >配额日期<input
+        required
+        type="date"
+        v-model="data.date"
+        :min="board.today"
+        :max="shift(board.today, 13)"
+    /></label>
+    <label
+      >机时上限<input
+        type="number"
+        min="0"
+        max="1386"
+        v-model.number="data.hours"
+        required
+        :disabled="data.hours === null"
+    /></label>
+    <div class="choices">
+      <label
+        ><input
+          type="checkbox"
+          :checked="data.hours === null"
+          @change="data.hours = $event.target.checked ? null : 1"
+        />取消上限</label
+      >
+    </div>
+    <small>每天按台数乘时长计量，候补转正时扣减。上限不能低于已用机时。</small>
+  </template>
   <template v-else-if="type === '安排维护'">
     <strong>{{ row.name }}</strong>
     <label

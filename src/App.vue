@@ -346,6 +346,9 @@ function submit() {
               selected.specs
             }}
           </div>
+          <small v-if="selected?.remaining != null"
+            >本院当日剩余 {{ selected.remaining }} 机时</small
+          >
           <strong>{{ form.date }} · {{ form.end - form.start }} 小时</strong>
           <div :class="selected.quantity > 1 ? 'triple' : 'pair'">
             <label

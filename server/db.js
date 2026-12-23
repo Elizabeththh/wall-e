@@ -27,33 +27,29 @@ export async function transaction(pool, run) {
   }
 }
 
+const migrations = [
+  ['equipment', 'schema', 'seed'],
+  ['equipment_access', 'inventory', 'schedule'],
+  ['booking_units', 'multiunit'],
+  ['allocation_errors', 'integrity'],
+  ['booking_events', 'history'],
+  ['maintenance_windows', 'operations'],
+  ['attendance', 'attendance'],
+  ['audit_log', 'audit'],
+  ['unit_calendar', 'calendar'],
+  ['quota_days', 'quota'],
+]
+
 export async function initialize(pool) {
   return transaction(pool, async (client) => {
     const { rows } = await client.query(
-      `SELECT to_regclass(current_schema() || '.equipment') AS existing,
-              to_regclass(current_schema() || '.equipment_access') AS upgraded,
-              to_regclass(current_schema() || '.booking_units') AS multiunit,
-              to_regclass(current_schema() || '.allocation_errors') AS checked,
-              to_regclass(current_schema() || '.booking_events') AS history,
-              to_regclass(current_schema() || '.maintenance_windows') AS operations,
-              to_regclass(current_schema() || '.attendance') AS attendance,
-              to_regclass(current_schema() || '.audit_log') AS audit,
-              to_regclass(current_schema() || '.unit_calendar') AS calendar`,
+      'SELECT relname FROM pg_class WHERE relnamespace=current_schema()::regnamespace',
     )
-    if (rows[0].calendar) return false
-    const files = []
-    if (!rows[0].existing) files.push('schema', 'seed')
-    if (!rows[0].upgraded) files.push('inventory', 'schedule')
-    if (!rows[0].multiunit) files.push('multiunit')
-    if (!rows[0].checked) files.push('integrity')
-    if (!rows[0].history) files.push('history')
-    if (!rows[0].operations) files.push('operations')
-    if (!rows[0].attendance) files.push('attendance')
-    if (!rows[0].audit) files.push('audit')
-    files.push('calendar')
+    const existing = new Set(rows.map((r) => r.relname))
+    const files = migrations.flatMap(([marker, ...sql]) => (existing.has(marker) ? [] : sql))
     for (const file of files) {
       await client.query(await readFile(`sql/${file}.sql`, 'utf8'))
     }
-    return true
+    return files.length > 0
   })
 }

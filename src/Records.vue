@@ -114,6 +114,7 @@ function action(type, row) {
   const id = row?.id
   const paths = {
     预约签到: '/bookings/' + id + '/check-in',
+    设置机时配额: '/admin/quota',
     安排维护: '/admin/windows',
     撤销维护: '/admin/windows/' + id + '/cancel',
     取消预约: '/bookings/' + id + '/cancel',
@@ -127,6 +128,12 @@ function action(type, row) {
     编辑仪器: '/admin/equipment/' + id,
   }
   const defaults = {
+    设置机时配额: {
+      equipment: id,
+      date: shift(props.board.today, 1),
+      department: row?.departments?.[0],
+      hours: 1,
+    },
     安排维护: { equipment: id, unit: 1, date: shift(props.board.today, 1), start: 8, end: 9 },
     申请操作证: { equipment: scopes.value[0]?.id, level: Math.min(3, props.board.user.level + 1) },
     审核申请: { decision: 'approved' },
@@ -448,6 +455,15 @@ function unitBadge(r) {
           <div class="record-sub">{{ r.specs }}</div>
           <details class="capacity">
             <summary>机时统计与维护计划</summary>
+            <button v-if="r.departments.length" @click="action('设置机时配额', r)">
+              设置机时配额
+            </button>
+            <p
+              v-for="q in records.quotas.filter((x) => x.equipment_id === r.id)"
+              :key="q.department_id + '-' + q.day"
+            >
+              {{ q.day }} · {{ q.name }} · 已用 {{ q.used }} / {{ q.hour_limit ?? '不限' }} 机时
+            </p>
             <button v-if="r.state === 'online'" @click="action('安排维护', r)">安排维护</button>
             <div
               class="record-head"

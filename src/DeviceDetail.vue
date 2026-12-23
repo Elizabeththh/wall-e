@@ -152,6 +152,9 @@ function submitBooking() {
         <span class="pill">{{ device.room }}</span>
         <span class="pill">{{ device.model }}</span>
         <span class="pill units">共 {{ device.quantity }} 台</span>
+        <span class="pill" v-if="device.remaining != null"
+          >本院所选日期剩余 {{ device.remaining }} 机时</span
+        >
         <span class="pill">{{ device.category }}</span>
       </div>
       <p class="detail-specs">{{ device.specs }}</p>

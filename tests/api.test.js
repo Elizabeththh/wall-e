@@ -417,3 +417,37 @@ test('审计绑定会话与事务，记录管理员取消和自动递补，回�
   await query('UPDATE equipment SET specs=specs WHERE id=1')
   assert.equal((await request('admin', '/admin/audit'))[0].actor_id, null)
 })
+
+test('管理员按组按日设置院系配额，竞争只扣一次，取消与调额释放候补', async () => {
+  const template = (await request('admin', '/board')).equipment[0]
+  const { id } = await request('admin', '/admin/equipment', {
+    ...template,
+    quantity: 2,
+    name: '配额实验',
+    level: 1,
+    departments: [1, 3],
+  })
+  const q = { equipment: id, department: 3, date, hours: 2 }
+  const set = (hours, status = 200) => request('admin', '/admin/quota', { ...q, hours }, status)
+  await request('student', '/admin/quota', q, 403)
+  await set(2)
+  const r = await Promise.all(['chen', 'zhou'].map((u) => book(u, id, 8, 10, false, 'any')))
+  assert.deepEqual(r.map((x) => x.status).sort(), [201, 409])
+  await set(1, 409)
+  await cancel('admin', r.find((x) => x.status === 201).id)
+  await book('zhou', id, 8, 10, false, 409, 2)
+  const other = await book('student', id, 8, 10, false, 201, 2)
+  const w = await book('zhou', id, 8, 10, true, 201, 2)
+  await cancel('student', other.id)
+  assert.equal(await state(w.id), 'waiting')
+  await set(4)
+  assert.equal(await state(w.id), 'confirmed')
+  const remaining = async () =>
+    (await request('zhou', '/board?date=' + date)).equipment.find((e) => e.id === id).remaining
+  assert.equal(await remaining(), 0)
+  await cancel('zhou', w.id)
+  assert.equal(await remaining(), 4)
+  await set(null)
+  assert.equal(await remaining(), null)
+  assert.deepEqual(await query('SELECT * FROM quota_errors'), [])
+})

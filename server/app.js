@@ -100,10 +100,10 @@ export function createApp(pool) {
       clock.day,
     ])
     const { rows: equipment } = await pool.query(
-      `SELECT e.*, certificate_level($1,CASE WHEN e.specialized THEN e.id END,$3::date) AS day_level,
+      `SELECT e.*,remaining_hours(e.id,$4,$3::date) AS remaining, certificate_level($1,CASE WHEN e.specialized THEN e.id END,$3::date) AS day_level,
       CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
       FROM equipment e WHERE $2 OR can_access($1,e.id) ORDER BY e.id`,
-      [user.id, user.admin, clock.day],
+      [user.id, user.admin, clock.day, user.department_id],
     )
     const { rows: slots } = await pool.query(slotsQuery, [
       clock.day,
@@ -224,6 +224,18 @@ export function createApp(pool) {
   api.get('/admin/departments', async (req, res) => {
     res.json((await pool.query('SELECT * FROM department_usage ORDER BY hours DESC,id')).rows)
   })
+  api.post('/admin/quota', async (req, res) => {
+    const q = z
+      .object({
+        equipment: id,
+        department: id,
+        date: z.iso.date(),
+        hours: z.number().int().min(0).max(1386).nullable(),
+      })
+      .parse(req.body)
+    await req.write('CALL set_quota($1,$2,$3,$4)', [q.equipment, q.department, q.date, q.hours])
+    res.json({ ok: true })
+  })
   api.get('/admin/operations', async (req, res) => {
     const { rows: daily } = await pool.query(
       `SELECT equipment_id,day::text,booked,capacity,service,
@@ -236,7 +248,12 @@ export function createApp(pool) {
         starts>localtimestamp AS cancellable
        FROM maintenance_windows WHERE ends>localtimestamp ORDER BY starts,unit`,
     )
-    res.json({ daily, windows })
+    const { rows: quotas } =
+      await pool.query(`SELECT q.equipment_id,q.department_id,d.name,q.day::text,q.used,q.hour_limit
+      FROM quota_days q JOIN departments d ON d.id=q.department_id
+      WHERE q.day BETWEEN current_date AND current_date+13 AND (q.hour_limit IS NOT NULL OR q.used>0)
+      ORDER BY q.day,d.name`)
+    res.json({ daily, windows, quotas })
   })
   api.post('/admin/windows', async (req, res) => {
     const w = booking
@@ -393,6 +410,8 @@ export function createApp(pool) {
       return res.status(403).json({
         error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
       })
+    if (error.constraint === 'within_quota')
+      return res.status(409).json({ error: '当日院系机时额度不足，请调整台数、时长或额度' })
     if (error.code === 'P0001') return res.status(409).json({ error: error.message })
     if (
       error.code === '23P01' &&

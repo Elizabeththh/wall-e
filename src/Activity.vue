@@ -2,6 +2,7 @@
 import { stamp, states } from './common'
 defineProps({ departments: Array, events: Array })
 const names = {
+  quota_days: '机时配额',
   users: '账号',
   bookings: '预约',
   applications: '资质',
