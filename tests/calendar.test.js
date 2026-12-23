@@ -75,3 +75,29 @@ for (const first of ['维护', '预约']) {
     t.diagnostic('新版第二笔写入返回 23P01，交叠 0 台，日历差异 0 行。')
   })
 }
+
+test('全时段独立核验能发现同台数但机号错误的分配', async (t) => {
+  const pool = await previousVersion(t)
+  await pool.query(maintain)
+  await initialize(pool)
+  const verify = await readFile('sql/verify-calendar.sql', 'utf8')
+  const clean = (await pool.query(verify)).rows[0]
+  assert.deepEqual(clean, {
+    intervals: 8 * 14 * 105,
+    wrong_units: 0,
+    allocation_errors: 0,
+    calendar_errors: 0,
+    history_errors: 0,
+  })
+  await transaction(pool, async (client) => {
+    // Inject a wrong machine number only in this disposable schema.
+    await client.query('ALTER TABLE unit_calendar DISABLE TRIGGER derived_only')
+    await client.query(
+      'UPDATE unit_calendar SET unit=2 WHERE equipment_id=4 AND lower(span)::date=current_date+9',
+    )
+    await client.query('ALTER TABLE unit_calendar ENABLE TRIGGER derived_only')
+  })
+  const dirty = (await pool.query(verify)).rows[0]
+  assert.equal(dirty.calendar_errors, 2)
+  assert.equal(dirty.wrong_units, 105 - 1 - 66)
+})
