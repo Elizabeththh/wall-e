@@ -68,3 +68,26 @@ test('真实只读角色执行无 WHERE 查询，院系行隔离且审计仅能�
     client.release()
   }
 })
+
+test('多重范围求整段空档，拒绝拼机，排除本人重叠与额度不足', async (t) => {
+  const pool = await fixture(t)
+  const suggest = async (uid = 1) =>
+    (await pool.query('SELECT * FROM suggest_slots($1,4,current_date+12,9,2,2)', [uid])).rows
+  await pool.query(`INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+    SELECT 4,u,current_date+12+make_time(h,0,0),current_date+12+make_time(h+1,0,0),'维护',5
+    FROM (VALUES(1,8),(2,9)) s(u,h)`)
+  const first = await suggest()
+  assert.deepEqual(
+    first.map((r) => r.start_hour),
+    [10, 11, 12],
+  )
+  assert.deepEqual(first[0].units, [1, 2])
+  await pool.query(
+    "SELECT id FROM reserve(1,4,current_date+12+time '10:00',current_date+12+time '11:00','实验',false)",
+  )
+  assert.equal((await suggest())[0].start_hour, 11)
+  await pool.query('CALL set_quota(4,1,current_date+12,4)')
+  assert.deepEqual(await suggest(), [])
+  assert.deepEqual(await suggest(4), [])
+  assert.equal((await suggest(2))[0].start_hour, 10)
+})

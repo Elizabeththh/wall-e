@@ -11,7 +11,7 @@ import {
   X,
   Wrench,
 } from '@lucide/vue'
-import { shift, weekday, states, time, hours, availability, formatUnits } from './common'
+import { api, shift, weekday, states, time, hours, availability, formatUnits } from './common'
 
 const props = defineProps({
   board: Object,
@@ -26,6 +26,35 @@ const end = ref(9)
 const quantity = ref(1)
 const purpose = ref('')
 
+const options = ref(null)
+const finding = ref(false)
+const message = ref('')
+const criteria = computed(() =>
+  new URLSearchParams({
+    equipment: props.device.id,
+    date: props.board.day,
+    start: start.value,
+    duration: end.value - start.value,
+    quantity: quantity.value,
+  }).toString(),
+)
+watch(criteria, () => {
+  options.value = null
+  message.value = ''
+})
+async function findSlots() {
+  const query = criteria.value
+  finding.value = true
+  message.value = ''
+  try {
+    const rows = await api('/suggestions?' + query)
+    if (criteria.value === query) options.value = rows
+  } catch (err) {
+    if (criteria.value === query) message.value = err.message
+  } finally {
+    finding.value = false
+  }
+}
 function pickDefaultStart() {
   const first = hours.find((h) => {
     const a = availability(props.board, props.device, h, h + 1)
@@ -274,6 +303,22 @@ function submitBooking() {
         >
       </div>
 
+      <div v-if="!board.user.admin" class="inline">
+        <button type="button" :disabled="finding" @click="findSlots">查找同日其他空档</button>
+        <button
+          v-for="o in options"
+          type="button"
+          :key="o.start_hour"
+          @click="
+            start = o.start_hour
+            end = o.end_hour
+          "
+        >
+          {{ time(o.start_hour) }} – {{ time(o.end_hour) }} · {{ formatUnits(o.units) }}
+        </button>
+        <small v-if="options?.length === 0">当日没有满足台数、时长和准入条件的其他空档。</small>
+        <small v-if="message">{{ message }}</small>
+      </div>
       <div v-if="reason" class="error">{{ reason }}</div>
       <template v-else>
         <div class="availability-bar" :class="{ warn: !enough }" aria-live="polite">

@@ -63,6 +63,8 @@ try {
   await wait('1 号机')
   await wait('2 号机')
   await wait('3 号机')
+  await click('查找同日其他空档')
+  await page.getByRole('button', { name: /09:00 – 10:00 · 2 号机/ }).waitFor()
   await shoot('device-detail')
   await page.getByRole('combobox', { name: '需要台数' }).selectOption('2')
   await field('实验用途').fill('双光路对照测试')

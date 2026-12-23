@@ -39,6 +39,7 @@ const migrations = [
   ['unit_calendar', 'calendar'],
   ['quota_days', 'quota'],
   ['department_readers', 'access'],
+  ['unit_gaps', 'suggestions'],
 ]
 
 export async function initialize(pool) {

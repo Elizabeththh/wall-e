@@ -133,6 +133,29 @@ export function createApp(pool) {
     req.write = (sql, args) => req.transact((client) => client.query(sql, args))
     next()
   })
+  api.get('/suggestions', async (req, res) => {
+    const q = z
+      .object({
+        equipment: id,
+        date: z.iso.date(),
+        start: z.coerce.number().int().min(8).max(21),
+        duration: z.coerce.number().int().min(1).max(14),
+        quantity: z.coerce.number().int().min(1).max(99),
+      })
+      .parse(req.query)
+    res.json(
+      (
+        await pool.query('SELECT * FROM suggest_slots($1,$2,$3,$4,$5,$6)', [
+          req.user.id,
+          q.equipment,
+          q.date,
+          q.start,
+          q.duration,
+          q.quantity,
+        ])
+      ).rows,
+    )
+  })
   api.get('/records', async (req, res) => {
     const uid = req.user.admin ? null : req.user.id
     const { rows: bookings } = await pool.query(
