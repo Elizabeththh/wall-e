@@ -2,8 +2,11 @@
 > bench
 > node scripts/bench.js
 
-16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
-100000 rows, 11 runs after warmup SELECT * FROM bench WHERE state='confirmed'
-   AND starts>=date '2024-01-01' AND starts<date '2024-01-02' ORDER BY starts
-{"scan":["Sort","Seq Scan"],"rows":100,"localHits":0,"localReads":1235,"timesMs":[31.804,33.926,33.059,33.493,34.664,36.613,34.234,37.204,35.851,32.156,31.804],"medianMs":33.926}
-{"scan":["Index Scan"],"index":"equipment_day_test","rows":100,"localHits":6,"localReads":0,"timesMs":[0.138,0.09,0.105,0.158,0.12,0.13,0.138,0.102,0.139,0.103,0.138],"medianMs":0.13}
+16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+100000 rows, 11 runs after warmup SELECT bu.equipment_id,bu.unit,extract(hour from bu.starts)::int AS start,
+     extract(hour from bu.ends)::int AS end,b.user_id=$2 AS mine,b.id AS booking_id
+     FROM booking_units bu JOIN bookings b ON b.id=bu.booking_id
+     WHERE b.state='confirmed' AND bu.starts>=$1::date AND bu.starts<$1::date+1
+     AND bu.equipment_id=ANY($3::int[]) ORDER BY bu.starts,bu.unit
+{"scan":["Sort","Nested Loop","Seq Scan","Index Scan"],"indexes":["bookings_pkey"],"rows":100,"localHits":1036,"localReads":0,"timesMs":[20.067,20.314,17.777,18.813,19.796,18.143,17.453,17.009,17.081,17.777,17.723],"medianMs":17.777}
+{"scan":["Sort","Nested Loop","Bitmap Heap Scan","Bitmap Index Scan","Index Scan"],"indexes":["booking_units_equipment_day","bookings_pkey"],"rows":100,"localHits":307,"localReads":0,"timesMs":[0.632,0.627,0.58,0.558,0.556,0.561,0.572,0.614,0.605,0.621,0.569],"medianMs":0.58}
