@@ -38,6 +38,7 @@ const migrations = [
   ['audit_log', 'audit'],
   ['unit_calendar', 'calendar'],
   ['quota_days', 'quota'],
+  ['department_readers', 'access'],
 ]
 
 export async function initialize(pool) {

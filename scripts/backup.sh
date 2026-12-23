@@ -10,7 +10,7 @@ if [[ -n ${DATABASE_URL:-} ]]; then
 else
   source_db=(-h "$PWD/.local" -p 55432 -U walle postgres)
 fi
-pg_dump --format=custom --schema=public --exclude-table-data=public.sessions \
+pg_dump --format=custom --schema=public --exclude-table-data=public.sessions --exclude-table-data=public.department_readers \
   --file="$target/partial" "${source_db[@]}"
 mv "$target/partial" "$target/walle.dump"
 echo "$target/walle.dump"
