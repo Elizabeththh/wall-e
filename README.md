@@ -69,20 +69,30 @@ npm start
 psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
   -f sql/inventory.sql -f sql/schedule.sql -f sql/multiunit.sql \
   -f sql/integrity.sql -f sql/history.sql -f sql/operations.sql \
-  -f sql/attendance.sql -f sql/audit.sql
+  -f sql/attendance.sql -f sql/audit.sql -f sql/calendar.sql
 ```
 
-旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。发现主单与机号明细不一致时升级回滚，按报错中的预约编号核对原始数据。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
+旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。升级前后均保留已有排期。若发现分配不符，升级将回滚，请查询旧版 allocation_errors。若回填日历报 23P01，请核对同组同机号的预约和维护重叠，处理冲突后再升级。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
 
 开发时用 npm run dev 代替构建和启动。默认 HOST=127.0.0.1、PORT=3000，使用 HTTPS 时设置 SECURE_COOKIE=1。演示账号使用公开样例口令，切勿直接部署到公网。
 
 ## 数据库设计走查
 
-- 在演示库执行下面的查询。第一条正常应返回零行。第二条可在取消前后分别执行，观察原单取消和候补转正。baseline 为真表示升级时的快照，recorded_at 是写入时间。事件不记录操作者。本人或管理员可通过 `GET /api/bookings/:id/history` 查询单笔历史。
-- 在 `tests/integrity.test.js` 中查看故意破坏分配的事务。事务内可从视图查到错配，提交时约束触发器返回 23514 并回滚。不要对业务表执行 TRUNCATE，它不会触发行级检查。
+### 答辩演示顺序
+
+1. **展示无损分解**。预约号决定设备组和时间。旧版每分配一台便重复写入三列。新版 booking_units 只保存联合主码 (booking_id, unit)，用 `bookings.id = booking_units.booking_id` 连接还原明细。早期 SQL 文件用于旧库迁移和对照实验，最终表结构与分配函数见 [calendar.sql](sql/calendar.sql)。
+2. **演示并发反例**。运行 `node --test tests/calendar.test.js`。两个独立连接先后写入一号机维护和三台整单预约。保留可重复读旧快照的连接在旧版能重复占机，新版由同一条 [GiST 排斥约束](docs/figures/calendar.svg) 拦截。测试在独立模式内交换提交顺序，并验证问题数据会使升级整体回滚。网站默认使用读已提交。
+3. **证明结果正确**。运行 `npm run db:verify`。只读脚本对每个设备组枚举 14 天 × 每天 105 个整点区间，用原始业务表和不等式独立计算机号，校验日历返回的有序机号数组。输出中 intervals 是样本数，另外四项均应为 0。只比较物理空位，院系、设备状态、资格和时间窗口另由预约入口核验。
+4. **解释物理设计的代价**。unit_calendar 仅保存设备组、机号、占用范围，预约与维护共享它。写入或释放一台设备要额外维护一行和 GiST 索引。对照 `npm run bench` 的两组计划，可看到首页按日期查询在主单部分索引启用前后的差异。该实验未测日历的写入成本。
+
+### 一致性检查与历史记录
+
+- 在演示库执行下面的查询。前两条正常均应返回零行。第三条可在取消前后分别执行，观察原单取消和候补转正。baseline 为真表示升级时的快照，recorded_at 是写入时间。事件不记录操作者。本人或管理员可通过 `GET /api/bookings/:id/history` 查询单笔历史。
+- 在 `tests/integrity.test.js` 中查看故意破坏分配的事务。事务内可从视图查到错配，提交时约束触发器返回 23514 并回滚。日历拒绝直接写入，分配表和维护表也禁止 TRUNCATE。改期请先取消原单再重新预约。
 
 ```sql
 SELECT * FROM allocation_errors;
+SELECT * FROM calendar_errors;
 SELECT booking_id, recorded_at, baseline, previous_state, state
 FROM booking_timeline ORDER BY id DESC LIMIT 12;
 ```

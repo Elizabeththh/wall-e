@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 282" font-family="Noto Sans CJK SC,sans-serif" font-size="19" fill="#142e4e" text-anchor="middle">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#142e4e"/></marker>
+  </defs>
+  <g stroke="#142e4e" stroke-width="2" fill="#f4f7fb">
+    <rect x="4" y="4" width="400" height="116"/>
+    <rect x="4" y="162" width="400" height="116"/>
+    <rect x="563" y="60" width="393" height="162" fill="#ecf5ff"/>
+  </g>
+  <g font-weight="700" font-size="22">
+    <text x="204" y="36">预约主单 ⋈ 机号分配</text>
+    <text x="204" y="195">维护计划</text>
+    <text x="760" y="96">占用日历 unit_calendar</text>
+  </g>
+  <text x="204" y="71">bookings.id = booking_units.booking_id</text>
+  <text x="204" y="101">4 组 · 1 号机 · [09:00, 11:00)</text>
+  <text x="204" y="229">maintenance_windows</text>
+  <text x="204" y="259">4 组 · 1 号机 · [10:00, 12:00)</text>
+  <g fill="none" stroke="#142e4e" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M404 62H482V109H560"/><path d="M404 220H482V174H560"/>
+  </g>
+  <text x="483" y="142">触发器</text>
+  <text x="760" y="133">equipment_id　unit　span</text>
+  <text x="760" y="167">GiST　=　　　　=　　　&amp;&amp;</text>
+  <text x="760" y="202" font-weight="700" fill="#933319">区间重叠，拒绝第二笔写入</text>
+</svg>
