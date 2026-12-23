@@ -351,3 +351,45 @@ test('专项证与通用证分别审核，维护计划按权限展示并统计',
   const { daily } = await request('admin', '/admin/operations')
   assert.equal(daily.find((d) => d.equipment_id === id && d.day === date).rate, 14.3)
 })
+
+test('签到边界、本人权限、并发防重、院系统计与旧单豁免', async () => {
+  const result = await query(`SELECT attendance_status(timestamp '2026-01-01 08:00',NULL,t) AS state
+    FROM unnest(ARRAY[timestamp '2026-01-01 07:59:59',timestamp '2026-01-01 08:00',
+    timestamp '2026-01-01 08:14:59',timestamp '2026-01-01 08:15']) t`)
+  assert.deepEqual(
+    result.map((r) => r.state),
+    ['upcoming', 'open', 'open', 'missed'],
+  )
+  await request('student', '/admin/departments', null, 403)
+  assert.equal(
+    (
+      await query(
+        "SELECT count(*)::int n FROM attendance a JOIN booking_events e ON e.booking_id=a.booking_id WHERE e.baseline AND e.state='confirmed'",
+      )
+    )[0].n,
+    0,
+  )
+  const b = await book('student', 2, 19, 20)
+  const path = '/bookings/' + b.id + '/check-in'
+  await request('chen', path, {}, 403)
+  await request('student', path, {}, 409)
+  // Advance only the attendance clock in this disposable schema.
+  await query(`CREATE OR REPLACE FUNCTION attendance_clock() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$
+    SELECT (current_date+10+time '19:05') AT TIME ZONE 'Asia/Shanghai'
+  $$`)
+  const responses = await Promise.all([
+    request('student', path, {}, 'any'),
+    request('student', path, {}, 'any'),
+  ])
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409])
+  const row = (await request('student', '/records')).bookings.find((r) => r.id === b.id)
+  assert.equal(row.attendance, 'present')
+  assert.ok(row.checked_at)
+  await assert.rejects(
+    query('UPDATE attendance SET checked_at=NULL WHERE booking_id=$1', [b.id]),
+    /不可修改/,
+  )
+  const departments = await request('admin', '/admin/departments')
+  assert.ok(departments.some((d) => d.name === '化学学院' && d.hours > 0))
+  assert.ok(departments.some((d) => d.hours === 0 && d.attendance_rate === null))
+})

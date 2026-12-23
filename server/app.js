@@ -129,7 +129,8 @@ export function createApp(pool) {
     const { rows: bookings } = await pool.query(
       `SELECT b.id,b.unit,b.units,b.quantity,b.invalid_reason,b.equipment_id,e.name,e.model,e.level,e.room,
      b.starts::date::text AS day,extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
-     b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
+     a.attendance,a.checked_at,b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
+     LEFT JOIN attendance_records a ON a.booking_id=b.id
      JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
      ORDER BY b.id DESC`,
       [uid],
@@ -178,6 +179,10 @@ export function createApp(pool) {
         : []
     res.status(201).json({ ...created, units })
   })
+  api.post('/bookings/:id/check-in', async (req, res) => {
+    await pool.query('CALL check_in($1,$2)', [req.user.id, id.parse(req.params.id)])
+    res.json({ ok: true })
+  })
   api.post('/bookings/:id/cancel', async (req, res) => {
     await pool.query('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])
     res.json({ ok: true })
@@ -194,6 +199,9 @@ export function createApp(pool) {
     res.status(201).json({ ok: true })
   })
   api.use('/admin', (req, res, next) => (req.user.admin ? next() : fail(403, '需要管理员权限')))
+  api.get('/admin/departments', async (req, res) => {
+    res.json((await pool.query('SELECT * FROM department_usage ORDER BY hours DESC,id')).rows)
+  })
   api.get('/admin/operations', async (req, res) => {
     const { rows: daily } = await pool.query(
       `SELECT equipment_id,day::text,booked,capacity,service,
