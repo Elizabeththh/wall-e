@@ -394,8 +394,12 @@ export function createApp(pool) {
         error: error.message.includes('院系') ? '当前院系无权预约该设备' : '无权操作此预约',
       })
     if (error.code === 'P0001') return res.status(409).json({ error: error.message })
-    if (error.code === '23P01' && error.table === 'maintenance_windows')
-      return res.status(409).json({ error: '该机号已有重叠维护计划' })
+    if (
+      error.code === '23P01' &&
+      error.constraint === 'no_calendar_overlap' &&
+      req.path === '/admin/windows'
+    )
+      return res.status(409).json({ error: '该机号已有预约或维护计划，请调整维护时间' })
     if (error.code === '23P01')
       return res.status(409).json({ error: '时段冲突，请检查已有预约或候补' })
     if (error.code === '23503') return res.status(400).json({ error: '院系不存在，请刷新后重试' })

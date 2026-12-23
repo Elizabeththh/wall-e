@@ -17,17 +17,15 @@ async function fixture(t) {
 const reserve = `SELECT id FROM reserve($1,4,current_date+10+time '09:00',
   current_date+10+time '11:00','多机实验',true,2)`
 
-test('约束延迟到提交，拒绝缺机、错配、候补占机和首机号错误', async (t) => {
+test('约束延迟到提交，拒绝缺机、候补占机和首机号错误', async (t) => {
   const pool = await fixture(t)
   const { id } = (await pool.query(reserve, [1])).rows[0]
   const waiting = (await pool.query(reserve, [2])).rows[0].id
   for (const sql of [
     `DELETE FROM booking_units WHERE booking_id=${id} AND unit=2`,
-    `UPDATE booking_units SET equipment_id=2 WHERE booking_id=${id} AND unit=1`,
-    `UPDATE booking_units SET starts=starts+interval '1 hour' WHERE booking_id=${id}`,
     `UPDATE bookings SET unit=2 WHERE id=${id}`,
     `UPDATE bookings SET quantity=1 WHERE id=${id}`,
-    `INSERT INTO booking_units SELECT id,equipment_id,3,starts,ends FROM bookings WHERE id=${waiting}`,
+    `INSERT INTO booking_units SELECT id,3 FROM bookings WHERE id=${waiting}`,
   ]) {
     await assert.rejects(
       transaction(pool, async (client) => {
@@ -90,7 +88,7 @@ test('维护与抢约互斥，撤销维护按整单递补，日统计扣减维�
     [3],
   )
   assert.deepEqual(await daily(), { booked: 6, service: 0, capacity: 42 })
-  await assert.rejects(pool.query(window), /已有预约/)
+  await assert.rejects(pool.query(window), { code: '23P01', constraint: 'no_calendar_overlap' })
   const adjacent = window
     .replace('09:00', '11:00')
     .replace("10+time '11:00','校准'", "10+time '12:00','校准'")
@@ -103,7 +101,10 @@ test('维护与抢约互斥，撤销维护按整单递补，日统计扣减维�
     ),
   ])
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
-  assert.match(results.find((r) => r.status === 'rejected').reason.message, /已有预约|可用台数不足/)
+  assert.match(
+    results.find((r) => r.status === 'rejected').reason.message,
+    /no_calendar_overlap|可用台数不足/,
+  )
 })
 
 test('院系按单统计签到、按台累计机时，旧单与取消不进入签到率', async (t) => {
@@ -120,7 +121,7 @@ test('院系按单统计签到、按台累计机时，旧单与取消不进入�
         '签到统计','confirmed',2,1 FROM generate_series(8,12,2) h RETURNING id,starts`)
     await client.query(
       `INSERT INTO booking_units
-      SELECT id,equipment_id,n,starts,ends FROM bookings CROSS JOIN generate_series(1,2) n
+      SELECT id,n FROM bookings CROSS JOIN generate_series(1,2) n
       WHERE id=ANY($1::int[])`,
       [rows.map((r) => r.id)],
     )
@@ -139,4 +140,59 @@ test('院系按单统计签到、按台累计机时，旧单与取消不进入�
     missed: 1,
     attendance_rate: '50.0',
   })
+})
+
+test('分配只保存联合主码，日历不可直写，移动维护和回滚后可精确重建', async (t) => {
+  const pool = await fixture(t)
+  const columns = await pool.query(`SELECT attname FROM pg_attribute
+    WHERE attrelid='booking_units'::regclass AND attnum>0 AND NOT attisdropped ORDER BY attnum`)
+  assert.deepEqual(
+    columns.rows.map((r) => r.attname),
+    ['booking_id', 'unit'],
+  )
+  const { id } = (await pool.query(reserve, [1])).rows[0]
+  for (const sql of [
+    'DELETE FROM unit_calendar',
+    'TRUNCATE unit_calendar',
+    'TRUNCATE booking_units',
+    'TRUNCATE maintenance_windows',
+    `UPDATE bookings SET equipment_id=6 WHERE id=${id}`,
+    `UPDATE bookings SET ends=ends+interval '1 hour' WHERE id=${id}`,
+  ])
+    await assert.rejects(pool.query(sql), { code: '23514' })
+  const {
+    rows: [w],
+  } = await pool.query(
+    `INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+    SELECT equipment_id,3,starts,ends,'检查',5 FROM bookings WHERE id=$1 RETURNING id`,
+    [id],
+  )
+  await assert.rejects(pool.query('UPDATE maintenance_windows SET unit=1 WHERE id=$1', [w.id]), {
+    code: '23P01',
+  })
+  await pool.query(
+    "UPDATE maintenance_windows SET starts=ends,ends=ends+interval '1 hour' WHERE id=$1",
+    [w.id],
+  )
+  const check = async (db) =>
+    assert.equal((await db.query('SELECT * FROM calendar_errors')).rowCount, 0)
+  await check(pool)
+  await assert.rejects(
+    transaction(pool, async (client) => {
+      await client.query('CALL cancel_booking(1,$1)', [id])
+      await client.query('CALL cancel_window($1)', [w.id])
+      await check(client)
+      throw new Error('回滚验证')
+    }),
+    /回滚验证/,
+  )
+  await check(pool)
+  assert.equal(
+    (
+      await pool.query(
+        'SELECT * FROM unit_calendar WHERE equipment_id=4 AND lower(span)::date=current_date+10',
+      )
+    ).rowCount,
+    3,
+  )
 })

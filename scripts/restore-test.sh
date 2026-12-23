@@ -28,7 +28,9 @@ BEGIN
   IF EXISTS (SELECT FROM bookings b WHERE b.state IS DISTINCT FROM
       (SELECT e.state FROM booking_events e WHERE e.booking_id=b.id ORDER BY id DESC LIMIT 1))
     THEN RAISE EXCEPTION '预约事件和主单不符'; END IF;
-  IF EXISTS (SELECT FROM booking_units b JOIN maintenance_windows w
+  IF to_regclass('public.calendar_errors') IS NOT NULL THEN
+    IF EXISTS (SELECT FROM calendar_errors) THEN RAISE EXCEPTION '日历与业务数据不一致'; END IF;
+  ELSIF EXISTS (SELECT FROM booking_units b JOIN maintenance_windows w
     ON b.equipment_id=w.equipment_id AND b.unit=w.unit
     AND tsrange(b.starts,b.ends) && tsrange(w.starts,w.ends))
     THEN RAISE EXCEPTION '预约与维护冲突'; END IF;

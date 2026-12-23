@@ -3,10 +3,10 @@
 > node scripts/bench.js
 
 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
-100000 rows, 11 runs after warmup SELECT bu.equipment_id,bu.unit,extract(hour from bu.starts)::int AS start,
-     extract(hour from bu.ends)::int AS end,b.user_id=$2 AS mine,b.id AS booking_id
+100000 rows, 11 runs after warmup SELECT b.equipment_id,bu.unit,extract(hour from b.starts)::int AS start,
+     extract(hour from b.ends)::int AS end,b.user_id=$2 AS mine,b.id AS booking_id
      FROM booking_units bu JOIN bookings b ON b.id=bu.booking_id
-     WHERE b.state='confirmed' AND bu.starts>=$1::date AND bu.starts<$1::date+1
-     AND bu.equipment_id=ANY($3::int[]) ORDER BY bu.starts,bu.unit
-{"scan":["Sort","Nested Loop","Seq Scan","Index Scan"],"indexes":["bookings_pkey"],"rows":100,"localHits":1036,"localReads":0,"timesMs":[20.067,20.314,17.777,18.813,19.796,18.143,17.453,17.009,17.081,17.777,17.723],"medianMs":17.777}
-{"scan":["Sort","Nested Loop","Bitmap Heap Scan","Bitmap Index Scan","Index Scan"],"indexes":["booking_units_equipment_day","bookings_pkey"],"rows":100,"localHits":307,"localReads":0,"timesMs":[0.632,0.627,0.58,0.558,0.556,0.561,0.572,0.614,0.605,0.621,0.569],"medianMs":0.58}
+     WHERE b.state='confirmed' AND b.starts>=$1::date AND b.starts<$1::date+1
+     AND b.equipment_id=ANY($3::int[]) ORDER BY b.starts,bu.unit
+{"scan":["Sort","Nested Loop","Seq Scan","Index Only Scan"],"indexes":["booking_units_pkey"],"rows":100,"localHits":917,"localReads":0,"timesMs":[17.914,11.584,11.579,11.475,11.536,12.53,12.766,12.697,12.556,12.349,12.346],"medianMs":12.349}
+{"scan":["Incremental Sort","Nested Loop","Index Scan","Index Only Scan"],"indexes":["equipment_day","booking_units_pkey"],"rows":100,"localHits":254,"localReads":0,"timesMs":[0.603,0.604,0.573,0.592,0.597,0.589,0.578,0.525,0.523,0.541,0.544],"medianMs":0.578}

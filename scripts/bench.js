@@ -5,15 +5,13 @@ const client = await pool.connect()
 try {
   await client.query(`BEGIN;
   CREATE TEMP TABLE bookings (LIKE public.bookings INCLUDING DEFAULTS, PRIMARY KEY(id)) ON COMMIT DROP;
-  CREATE TEMP TABLE booking_units (LIKE public.booking_units, PRIMARY KEY(booking_id,unit),
-    EXCLUDE USING gist (equipment_id WITH =, unit WITH =, tsrange(starts,ends,'[)') WITH &&)
-  ) ON COMMIT DROP;
+  CREATE TEMP TABLE booking_units (LIKE public.booking_units, PRIMARY KEY(booking_id,unit)) ON COMMIT DROP;
   INSERT INTO pg_temp.bookings(id,equipment_id,user_id,starts,ends,purpose,state,created_at,unit,quantity)
    SELECT i+1,i%50+1,i%2000+1,t,t+interval '1 hour','性能测试','confirmed',now(),1,2
    FROM (SELECT i,timestamp '2023-01-01 08:00'+(i/50)*interval '1 day' AS t
          FROM generate_series(0,49999) i) s;
   INSERT INTO pg_temp.booking_units
-    SELECT id,equipment_id,n,starts,ends FROM pg_temp.bookings CROSS JOIN generate_series(1,2) n;
+    SELECT id,n FROM pg_temp.bookings CROSS JOIN generate_series(1,2) n;
   ANALYZE pg_temp.bookings;
   ANALYZE pg_temp.booking_units;`)
   const args = ['2024-01-01', 1, Array.from({ length: 50 }, (_, i) => i + 1)]
@@ -23,7 +21,7 @@ try {
   for (const indexed of [false, true]) {
     if (indexed)
       await client.query(
-        'CREATE INDEX booking_units_equipment_day ON pg_temp.booking_units(starts,equipment_id)',
+        "CREATE INDEX equipment_day ON pg_temp.bookings(starts,equipment_id) WHERE state='confirmed'",
       )
     await client.query(sql, args)
     const times = []

@@ -102,14 +102,13 @@ test('20 个并发请求只有一个占用，边界相接允许，排斥约束�
   assert.equal(results.filter((r) => r.status === 409).length, 19)
   await book('chen', 1, 8, 9)
   await book('zhou', 1, 11, 12)
-  const other = (await query('SELECT id FROM bookings WHERE equipment_id<>1 LIMIT 1'))[0]
   await assert.rejects(
     query(
-      `INSERT INTO booking_units(booking_id,equipment_id,unit,starts,ends)
-    VALUES ($2,1,1,$1::date+time '10:00',$1::date+time '12:00')`,
-      [date, other.id],
+      `INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+       VALUES (1,1,$1::date+time '10:00',$1::date+time '12:00','检修',5)`,
+      [date],
     ),
-    { code: '23P01' },
+    { code: '23P01', constraint: 'no_calendar_overlap' },
   )
 })
 test('候补按序，多段递补，拒绝越权、重复、二次取消', async () => {

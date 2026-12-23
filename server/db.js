@@ -37,9 +37,10 @@ export async function initialize(pool) {
               to_regclass(current_schema() || '.booking_events') AS history,
               to_regclass(current_schema() || '.maintenance_windows') AS operations,
               to_regclass(current_schema() || '.attendance') AS attendance,
-              to_regclass(current_schema() || '.audit_log') AS audit`,
+              to_regclass(current_schema() || '.audit_log') AS audit,
+              to_regclass(current_schema() || '.unit_calendar') AS calendar`,
     )
-    if (rows[0].audit) return false
+    if (rows[0].calendar) return false
     const files = []
     if (!rows[0].existing) files.push('schema', 'seed')
     if (!rows[0].upgraded) files.push('inventory', 'schedule')
@@ -48,7 +49,8 @@ export async function initialize(pool) {
     if (!rows[0].history) files.push('history')
     if (!rows[0].operations) files.push('operations')
     if (!rows[0].attendance) files.push('attendance')
-    files.push('audit')
+    if (!rows[0].audit) files.push('audit')
+    files.push('calendar')
     for (const file of files) {
       await client.query(await readFile(`sql/${file}.sql`, 'utf8'))
     }
