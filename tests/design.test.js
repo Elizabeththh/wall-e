@@ -91,3 +91,26 @@ test('多重范围求整段空档，拒绝拼机，排除本人重叠与额度�
   assert.deepEqual(await suggest(4), [])
   assert.equal((await suggest(2))[0].start_hour, 10)
 })
+
+test('物化月报按申请院系汇总，刷新前读旧值、刷新后并列排名且不重复', async (t) => {
+  const pool = await fixture(t)
+  const read = async () =>
+    (
+      await pool.query(`SELECT position::int,hours::int,percent::int FROM monthly_ranking
+    WHERE month=date_trunc('month',current_date-interval '2 months') AND department_id=1`)
+    ).rows
+  await transaction(pool, async (c) => {
+    await c.query(`WITH b AS (
+      INSERT INTO bookings(equipment_id,user_id,starts,ends,purpose,state,unit)
+      SELECT eid,1,day+time '08:00',day+time '10:00','月报测试','confirmed',1
+      FROM (VALUES(2),(4)) e(eid) CROSS JOIN (SELECT (current_date-interval '2 months')::date AS day) d
+      RETURNING id)
+      INSERT INTO booking_units SELECT id,1 FROM b`)
+    await c.query('UPDATE users SET department_id=3 WHERE id=1')
+  })
+  assert.deepEqual(await read(), [])
+  for (let i = 0; i < 2; i++) {
+    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY monthly_usage')
+    assert.deepEqual(await read(), Array(2).fill({ position: 1, hours: 2, percent: 50 }))
+  }
+})

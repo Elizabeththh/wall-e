@@ -1,6 +1,7 @@
 <script setup>
 import { stamp, states } from './common'
-defineProps({ departments: Array, events: Array })
+defineProps({ departments: Array, events: Array, monthly: Array })
+defineEmits(['refresh-month'])
 const names = {
   quota_days: '机时配额',
   users: '账号',
@@ -47,6 +48,35 @@ function describe(data) {
             <td>{{ d.present }}</td>
             <td>{{ d.missed }}</td>
             <td>{{ d.attendance_rate === null ? '—' : d.attendance_rate + '%' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </details>
+    <details>
+      <summary>院系机时月报 · 近 12 个月</summary>
+      <p>按申请时院系统计截至昨日的正式预约机时，计算同月同院系内各仪器组的排名和占比。</p>
+      <p v-if="monthly.length">
+        统计至 {{ monthly[0].through_day }} · 刷新于 {{ stamp(monthly[0].refreshed_at) }}
+      </p>
+      <p v-else>暂无已汇总的历史记录。</p>
+      <button @click="$emit('refresh-month')">刷新月报</button>
+      <table v-if="monthly.length">
+        <thead>
+          <tr>
+            <th>月份与院系</th>
+            <th>仪器</th>
+            <th>机时</th>
+            <th>占比</th>
+            <th>排名</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in monthly" :key="r.period + r.department + '-' + r.equipment_id">
+            <td>{{ r.period }} · {{ r.department }}</td>
+            <td>{{ r.device }} #{{ r.equipment_id }}</td>
+            <td>{{ r.hours }}</td>
+            <td>{{ r.percent }}%</td>
+            <td>{{ r.position }}</td>
           </tr>
         </tbody>
       </table>

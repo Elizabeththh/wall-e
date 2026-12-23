@@ -244,6 +244,19 @@ export function createApp(pool) {
     )
     res.json(rows)
   })
+  api.get('/admin/monthly', async (req, res) => {
+    const { rows } =
+      await pool.query(`SELECT to_char(m.month,'YYYY-MM') AS period,d.name AS department,
+      e.name AS device,m.equipment_id,m.hours,m.bookings,m.percent,m.position,m.refreshed_at,m.through_day::text
+      FROM monthly_ranking m JOIN departments d ON d.id=m.department_id JOIN equipment e ON e.id=m.equipment_id
+      WHERE m.month>=date_trunc('month',current_date)-interval '11 months'
+      ORDER BY m.month DESC,m.department_id,m.position,m.equipment_id`)
+    res.json(rows)
+  })
+  api.post('/admin/monthly/refresh', async (req, res) => {
+    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY monthly_usage')
+    res.json({ ok: true })
+  })
   api.get('/admin/departments', async (req, res) => {
     res.json((await pool.query('SELECT * FROM department_usage ORDER BY hours DESC,id')).rows)
   })

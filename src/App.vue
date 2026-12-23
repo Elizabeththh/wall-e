@@ -69,12 +69,13 @@ async function refresh(day = board.value?.day) {
   if (page.value === 'equipment') records.value = await api('/admin/operations')
   else if (page.value === 'users') records.value = { users: await api('/admin/users') }
   else if (page.value === 'bookings' && data.user.admin) {
-    const [rows, departments, events] = await Promise.all([
+    const [rows, departments, events, monthly] = await Promise.all([
       api('/records'),
       api('/admin/departments'),
       api('/admin/audit'),
+      api('/admin/monthly'),
     ])
-    records.value = { ...rows, departments, events }
+    records.value = { ...rows, departments, events, monthly }
   } else records.value = await api('/records')
 }
 async function run(task) {

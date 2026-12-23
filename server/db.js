@@ -40,6 +40,7 @@ const migrations = [
   ['quota_days', 'quota'],
   ['department_readers', 'access'],
   ['unit_gaps', 'suggestions'],
+  ['monthly_usage', 'monthly'],
 ]
 
 export async function initialize(pool) {

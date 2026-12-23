@@ -58,6 +58,9 @@ function changeDepartment(event) {
       }}</small
     >
   </template>
+  <div v-else-if="type === '刷新月报'" class="hint">
+    重新汇总截至昨天的历史预约。刷新期间其他人可以继续读取上一版月报。
+  </div>
   <template v-else-if="type === '设置机时配额'">
     <strong>{{ row.name }}</strong>
     <label

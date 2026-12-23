@@ -191,6 +191,8 @@ function unitBadge(r) {
     v-if="page === 'bookings' && admin"
     :departments="records.departments"
     :events="records.events"
+    :monthly="records.monthly"
+    @refresh-month="emit('open', '刷新月报', { path: '/admin/monthly/refresh', values: {} })"
   />
   <dl v-if="page === 'profile'" class="profile">
     <div>
