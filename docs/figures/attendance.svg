@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 150" font-family="Noto Sans CJK SC,sans-serif" font-size="18" text-anchor="middle">
+  <g stroke="black" stroke-width="2" fill="white">
+    <rect x="2" y="4" width="275" height="60"/>
+    <rect x="2" y="86" width="275" height="60"/>
+    <rect x="637" y="4" width="300" height="60"/>
+    <rect x="637" y="86" width="300" height="60"/>
+    <path d="M277 34H637M277 116H637"/>
+  </g>
+  <text x="139" y="41">预约 bookings · PK id</text>
+  <text x="139" y="123">用户 users · PK id</text>
+  <text x="787" y="29" font-weight="bold">签到 attendance</text>
+  <text x="787" y="53">PK / FK booking_id</text>
+  <text x="787" y="111" font-weight="bold">审计 audit_log</text>
+  <text x="787" y="135">PK id · FK actor_id 可空</text>
+  <text x="309" y="26">1</text><text x="597" y="26">0..1</text>
+  <text x="457" y="26">确认后登记</text>
+  <text x="315" y="108">0..1</text><text x="597" y="108">0..N</text>
+  <text x="457" y="108">发起变更</text>
+</svg>

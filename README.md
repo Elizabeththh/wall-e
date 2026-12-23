@@ -44,6 +44,13 @@ npm run demo
 2. 日统计以仪器组和日期为维度，覆盖含今天的 14 天。今天只统计下一个整点起的可预约时段。开放机时扣除维护，预约率按正式占用机时除以开放机时计算，无开放机时显示「—」。这是预约负载，未采集实际开机时长。
 3. 新增一组开放给化学学院的 L1 仪器，证书类型选「本组仪器专项操作证」。student 的通用 L2 不能用于这组仪器。学生进入「个人资料 → 申请操作证」，在适用范围中选择该仪器，填写凭证。管理员审核通过后即可预约。同一范围只能有一份待审申请。现有设备默认通用证，有未结束的预约或有效候补时不能切换范围。
 
+### 签到与院系看板
+
+- 升级后直接确认或候补转正的预约，从开始整点起 15 分钟内由本人在「我的预约」签到。例如 09:00 可签，09:15 已超时。到点可点刷新。已确认的存量预约和预置排期免签。
+- 管理员在「预约管理」筛选「超时未签到」，核实后按需登记违规。线上签到无法证明本人实际到场，漏签不会自动停权或释放机号。
+- 展开[院系预约与签到及操作审计](docs/figures/activity.png)。近 30 个自然日按用户当前院系统计已开始正式预约的完整计划机时。已签到单数除以已签到和漏签单数之和得到签到率。没有可统计样本时显示「—」。
+- 审计展示最近 50 条关键操作。相同事务编号可串联一次取消和后续递补。应用用事务局部变量标注发起人，直接 SQL 默认无账号。日志仅供业务追溯，数据库所有者仍可改写。接口 `GET /api/admin/audit?before=事件编号` 可向前翻页。
+
 ## 自有 PostgreSQL 或 Windows
 
 先建空数据库。连接角色需要建表、建模式和安装上述扩展的权限，扩展也可由管理员预装到 public。设置环境变量 DATABASE_URL 后直接执行下列命令，跳过本地实例启动脚本。PowerShell 用 `$env:DATABASE_URL="postgresql://..."` 设置连接。
@@ -61,7 +68,8 @@ npm start
 ```sh
 psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
   -f sql/inventory.sql -f sql/schedule.sql -f sql/multiunit.sql \
-  -f sql/integrity.sql -f sql/history.sql -f sql/operations.sql
+  -f sql/integrity.sql -f sql/history.sql -f sql/operations.sql \
+  -f sql/attendance.sql -f sql/audit.sql
 ```
 
 旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。发现主单与机号明细不一致时升级回滚，按报错中的预约编号核对原始数据。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
@@ -78,6 +86,17 @@ SELECT * FROM allocation_errors;
 SELECT booking_id, recorded_at, baseline, previous_state, state
 FROM booking_timeline ORDER BY id DESC LIMIT 12;
 ```
+
+## 备份与隔离恢复演练
+
+在安装 PostgreSQL 16 服务端和扩展的 Linux 或 macOS 普通账号下执行。源库选择与本地演示一致，设置 DATABASE_URL 时使用指定数据库。项目应独占 public 模式。
+
+```sh
+archive=$(npm run --silent db:backup)
+npm run db:restore-test -- "$archive"
+```
+
+备份保存在 .local/backups 下，使用 pg_dump 自定义归档，只导出 public，排除 sessions 数据。归档仍含账号口令散列和业务资料，请限制访问并另行保管，不要随源码提交。只对本项目生成的可信归档运行演练。脚本在临时目录建立独立实例，预装扩展，跳过创建已有 public 模式，以单事务恢复并检查会话、机号、状态历史和维护冲突。退出时清理临时实例，源库不变。演练不还原角色、原始权限或服务器配置。
 
 ## 验证与报告
 
