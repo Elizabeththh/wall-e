@@ -51,6 +51,13 @@ npm run demo
 - 展开[院系预约与签到及操作审计](docs/figures/activity.png)。近 30 个自然日按用户当前院系统计已开始正式预约的完整计划机时。已签到单数除以已签到和漏签单数之和得到签到率。没有可统计样本时显示「—」。
 - 审计展示最近 50 条关键操作。相同事务编号可串联一次取消和后续递补。应用用事务局部变量标注发起人，直接 SQL 默认无账号。日志仅供业务追溯，数据库所有者仍可改写。接口 `GET /api/admin/audit?before=事件编号` 可向前翻页。
 
+### 配额、推荐与月报
+
+1. 管理员进入「仪器管理 → 机时统计与维护计划 → 设置机时配额」。选择仪器组、院系和日期。默认不限，0 表示该院系当天不能新增正式占用。上限不能低于已用量。取消上限请勾选「取消上限」。
+2. 预约两台两小时需要四机时。只有正式预约扣减，候补转正前会复查。设备可用而额度不足时拒绝新增正式预约。已有候补暂时保留，取消正式预约或提高上限会重新检查队列。旧库按升级时的用户院系回填，之后按申请时归属扣还。
+3. 学生点击仪器名称，选择时长和台数，点击「查找同日其他空档」。系统按距离所选开始时间从近到远推荐至多三个同日时段。点击推荐可填入起止时间，最终提交仍会重新检查。
+4. 在「预约管理 → 院系机时月报」查看最近十二个月的仪器排名。月报用申请院系和截至上次刷新前一天的正式预约，点击「刷新月报」并发全量重算。近三十天签到面板使用当前院系和已开始预约，两者统计口径不同。
+
 ## 自有 PostgreSQL 或 Windows
 
 先建空数据库。连接角色需要建表、建模式和安装上述扩展的权限，扩展也可由管理员预装到 public。设置环境变量 DATABASE_URL 后直接执行下列命令，跳过本地实例启动脚本。PowerShell 用 `$env:DATABASE_URL="postgresql://..."` 设置连接。
@@ -69,7 +76,9 @@ npm start
 psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
   -f sql/inventory.sql -f sql/schedule.sql -f sql/multiunit.sql \
   -f sql/integrity.sql -f sql/history.sql -f sql/operations.sql \
-  -f sql/attendance.sql -f sql/audit.sql -f sql/calendar.sql
+  -f sql/attendance.sql -f sql/audit.sql -f sql/calendar.sql \
+  -f sql/quota.sql -f sql/access.sql -f sql/suggestions.sql \
+  -f sql/monthly.sql -f sql/archive.sql -f sql/accounting.sql
 ```
 
 旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。升级前后均保留已有排期。若发现分配不符，升级将回滚，请查询旧版 allocation_errors。若回填日历报 23P01，请核对同组同机号的预约和维护重叠，处理冲突后再升级。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
@@ -80,22 +89,49 @@ psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
 
 ### 答辩演示顺序
 
-1. **展示无损分解**。预约号决定设备组和时间。旧版每分配一台便重复写入三列。新版 booking_units 只保存联合主码 (booking_id, unit)，用 `bookings.id = booking_units.booking_id` 连接还原明细。早期 SQL 文件用于旧库迁移和对照实验，最终表结构与分配函数见 [calendar.sql](sql/calendar.sql)。
+1. **展示无损分解**。预约号决定设备组和时间。旧版每分配一台便重复写入三列。新版 booking_units 只保存联合主码 (booking_id, unit)，用 `bookings.id = booking_units.booking_id` 连接还原明细。早期 SQL 文件用于旧库迁移和对照实验，分配逻辑见 [calendar.sql](sql/calendar.sql)，递补的最终定义见 [quota.sql](sql/quota.sql)。
 2. **演示并发反例**。运行 `node --test tests/calendar.test.js`。两个独立连接先后写入一号机维护和三台整单预约。保留可重复读旧快照的连接在旧版能重复占机，新版由同一条 [GiST 排斥约束](docs/figures/calendar.svg) 拦截。测试在独立模式内交换提交顺序，并验证问题数据会使升级整体回滚。网站默认使用读已提交。
-3. **证明结果正确**。运行 `npm run db:verify`。只读脚本对每个设备组枚举 14 天 × 每天 105 个整点区间，用原始业务表和不等式独立计算机号，校验日历返回的有序机号数组。输出中 intervals 是样本数，另外四项均应为 0。只比较物理空位，院系、设备状态、资格和时间窗口另由预约入口核验。
+3. **证明结果正确**。运行 `npm run db:verify`。只读脚本对每个设备组枚举 14 天 × 每天 105 个整点区间，用原始业务表和不等式独立计算机号，校验日历返回的有序机号数组。输出中 intervals 是样本数，另外五项均应为 0。只比较物理空位，院系、设备状态、资格和时间窗口另由预约入口核验。
 4. **解释物理设计的代价**。unit_calendar 仅保存设备组、机号、占用范围，预约与维护共享它。写入或释放一台设备要额外维护一行和 GiST 索引。对照 `npm run bench` 的两组计划，可看到首页按日期查询在主单部分索引启用前后的差异。该实验未测日历的写入成本。
+
+5. **演示超额竞争**。运行 `node --test tests/isolation.test.js`，观察两个连接同时看到两机时余额后，三种隔离级别下的提交结果。对照组只使用测试模式中的独立表。
+6. **验证角色和分区**。运行 `node --test tests/design.test.js`。测试建临时报表角色后回滚，当前连接没有建角色权限时该项跳过。还会检查多重范围推荐、月报刷新、跨院系返还和分区裁剪。
+
+### 独立数据库报表角色
+
+网站仍由应用会话鉴权，数据库对象所有者可访问全部业务数据。以下是数据库直连报表的可选部署步骤。由管理员在项目库创建两个全新的独立 NOLOGIN 角色，角色名在 PostgreSQL 集群中唯一。示例按默认 schema public 执行。授权过程由对象所有者调用。只将角色授予可信的专用报表账号，使用 SET ROLE 切换角色。
+
+```sql
+CREATE ROLE walle_chem_reader NOLOGIN;
+CREATE ROLE walle_audit_reader NOLOGIN;
+CALL grant_report('walle_chem_reader', 1);
+CALL grant_report('walle_audit_reader', NULL);
+SET ROLE walle_chem_reader;
+SELECT * FROM quota_days;
+RESET ROLE;
+SET ROLE walle_audit_reader;
+SELECT * FROM audit_summary ORDER BY id DESC LIMIT 10;
+RESET ROLE;
+```
+
+院系映射按当前角色名称匹配，撤销院系范围可删除对应的 department_readers 行。删除或重命名角色前先移除映射，避免同名复用。审计角色只读摘要，撤销用 `REVOKE SELECT ON audit_summary FROM walle_audit_reader`。不要使用对象所有者、超级用户或可绕过 RLS 的角色测试行隔离。
 
 ### 一致性检查与历史记录
 
-- 在演示库执行下面的查询。前两条正常均应返回零行。第三条可在取消前后分别执行，观察原单取消和候补转正。baseline 为真表示升级时的快照，recorded_at 是写入时间。事件不记录操作者。本人或管理员可通过 `GET /api/bookings/:id/history` 查询单笔历史。
+- 在演示库执行下面的查询。前三条正常均应返回零行。第四条可在取消前后分别执行，观察原单取消和候补转正。baseline 为真表示升级时的快照，recorded_at 是写入时间。事件不记录操作者。本人或管理员可通过 `GET /api/bookings/:id/history` 查询单笔历史。
 - 在 `tests/integrity.test.js` 中查看故意破坏分配的事务。事务内可从视图查到错配，提交时约束触发器返回 23514 并回滚。日历拒绝直接写入，分配表和维护表也禁止 TRUNCATE。改期请先取消原单再重新预约。
 
 ```sql
 SELECT * FROM allocation_errors;
 SELECT * FROM calendar_errors;
+SELECT * FROM accounting_errors;
 SELECT booking_id, recorded_at, baseline, previous_state, state
 FROM booking_timeline ORDER BY id DESC LIMIT 12;
 ```
+
+### 审计历史按月归档
+
+先备份，再运行 `npm run db:archive -- 2026-11`，月份按北京时间填写，仅接受已结束的自然月。命令将该月记录从 audit_log 搬到 audit_archive 的月分区，空月或重复执行返回 0。原始编号保留，audit_history 合并新旧记录，管理端查询仍可见。月分区仅在有数据时创建。归档手动执行，同库分区不能替代异地备份。
 
 ## 备份与隔离恢复演练
 
@@ -106,7 +142,7 @@ archive=$(npm run --silent db:backup)
 npm run db:restore-test -- "$archive"
 ```
 
-备份保存在 .local/backups 下，使用 pg_dump 自定义归档，只导出 public，排除 sessions 数据。归档仍含账号口令散列和业务资料，请限制访问并另行保管，不要随源码提交。只对本项目生成的可信归档运行演练。脚本在临时目录建立独立实例，预装扩展，跳过创建已有 public 模式，以单事务恢复并检查会话、机号、状态历史和维护冲突。退出时清理临时实例，源库不变。演练不还原角色、原始权限或服务器配置。
+备份保存在 .local/backups 下，使用 pg_dump 自定义归档，只导出 public，排除 sessions 和 department_readers 数据。归档仍含账号口令散列和业务资料，请限制访问并另行保管，不要随源码提交。只对本项目生成的可信归档运行演练。脚本在临时目录建立独立实例，预装扩展，跳过创建已有 public 模式，以单事务恢复并检查会话、机号、状态历史和维护冲突。退出时清理临时实例，源库不变。演练不还原角色、原始权限或服务器配置，恢复到新环境后应重新核对并授权。
 
 ## 验证与报告
 

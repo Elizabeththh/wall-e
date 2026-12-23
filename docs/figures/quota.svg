@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 415" font-family="Noto Sans CJK SC,sans-serif" font-size="18" fill="#142e4e" text-anchor="middle">
+  <g stroke="#142e4e" stroke-width="2" fill="#f4f7fb">
+    <rect x="4" y="10" width="246" height="84"/>
+    <rect x="340" y="10" width="280" height="84"/>
+    <rect x="710" y="10" width="246" height="84"/>
+    <rect x="4" y="172" width="246" height="84"/>
+    <rect x="340" y="160" width="280" height="108" fill="#ecf5ff"/>
+    <rect x="710" y="172" width="246" height="84"/>
+    <path d="M250 52H340M620 52H710M250 214H340M620 214H710"/>
+  </g>
+  <g font-size="20" font-weight="700">
+    <text x="127" y="45">预约 bookings</text>
+    <text x="480" y="45">booking_departments</text>
+    <text x="833" y="45">院系 departments</text>
+    <text x="127" y="207">仪器组 equipment</text>
+    <text x="480" y="190">每日配额 quota_days</text>
+    <text x="833" y="207">院系 departments</text>
+  </g>
+  <text x="127" y="74">PK id</text>
+  <text x="480" y="74">PK / FK booking_id</text>
+  <text x="833" y="74">PK id</text>
+  <text x="127" y="236">PK id</text>
+  <text x="480" y="220">PK 两个外码与 day</text>
+  <text x="480" y="247">hour_limit · used</text>
+  <text x="833" y="236">PK id</text>
+  <text x="268" y="42">1</text><text x="321" y="42">1</text>
+  <text x="650" y="42">0..N</text><text x="694" y="42">1</text>
+  <text x="268" y="204">1</text><text x="308" y="204">0..N</text>
+  <text x="650" y="204">0..N</text><text x="694" y="204">1</text>
+  <text x="833" y="139">同一实体，分两行展示</text>
+  <path d="M480 94V160M480 268V319" stroke="#2670ae" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="341" y="135">确认扣减 · 取消返还</text>
+  <rect x="240" y="319" width="480" height="90" fill="#f4f7fb" stroke="#142e4e" stroke-width="2"/>
+  <text x="480" y="352" font-weight="700">配额核验 accounting_errors</text>
+  <text x="480" y="385">实记机时与正式预约汇总逐键核对</text>
+</svg>
