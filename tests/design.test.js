@@ -62,7 +62,13 @@ test('真实只读角色执行无 WHERE 查询，院系行隔离且审计仅能�
     assert.ok(!('after_data' in events.rows[0]))
     await denied('SELECT * FROM audit_log')
     await denied('SELECT * FROM quota_days')
-    await denied('DELETE FROM audit_summary')
+    await denied('DELETE FROM audit_log')
+    await denied('SELECT * FROM audit_archive')
+    assert.equal(
+      (await q("SELECT has_table_privilege('audit_summary','DELETE') AS allowed")).rows[0].allowed,
+      false,
+    )
+    await assert.rejects(q('DELETE FROM audit_summary'), { code: '55000' })
   } finally {
     await q('ROLLBACK')
     client.release()
@@ -113,4 +119,39 @@ test('物化月报按申请院系汇总，刷新前读旧值、刷新后并列�
     await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY monthly_usage')
     assert.deepEqual(await read(), Array(2).fill({ position: 1, hours: 2, percent: 50 }))
   }
+})
+
+test('审计按北京时间月界归档，原子回滚、幂等、全历史可查且单月裁剪', async (t) => {
+  const pool = await fixture(t)
+  const q = async (sql) => (await pool.query(sql)).rows
+  await q(`INSERT INTO audit_log(happened_at,entity,object_id,operation)
+    SELECT t,'equipment',4,'UPDATE' FROM unnest(ARRAY[
+      timestamptz '2020-01-31 15:59:59Z',timestamptz '2020-01-31 16:00Z',
+      timestamptz '2020-02-29 15:59:59Z',timestamptz '2020-02-29 16:00Z']) t`)
+  const before = await q('SELECT * FROM audit_summary ORDER BY id')
+  await assert.rejects(q("SELECT archive_month(date_trunc('month',current_date)::date)"), /已结束/)
+  const move = "SELECT archive_month('2020-02-01')::int AS n"
+  await assert.rejects(
+    transaction(pool, async (client) => {
+      await client.query(move)
+      throw new Error('回滚演练')
+    }),
+    /回滚演练/,
+  )
+  assert.equal((await q('SELECT * FROM audit_log')).length, 4)
+  assert.deepEqual(await q(move), [{ n: 2 }])
+  assert.deepEqual(await q(move), [{ n: 0 }])
+  await q("SELECT archive_month('2020-01-01')")
+  await q("SELECT archive_month('2020-03-01')")
+  assert.deepEqual(await q('SELECT * FROM audit_summary ORDER BY id'), before)
+  assert.equal((await q('SELECT * FROM audit_log')).length, 0)
+  const plan = await q(`EXPLAIN (ANALYZE,FORMAT JSON) SELECT * FROM audit_archive
+    WHERE happened_at>='2020-02-01 00:00+08' AND happened_at<'2020-03-01 00:00+08'`)
+  const names = [
+    ...new Set(
+      [...JSON.stringify(plan).matchAll(/"Relation Name":"(audit_archive_\d+)"/g)].map((m) => m[1]),
+    ),
+  ]
+  assert.deepEqual(names, ['audit_archive_202002'])
+  t.diagnostic('3 个月分区，仅扫描 ' + names.join(','))
 })

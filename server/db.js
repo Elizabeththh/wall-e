@@ -41,6 +41,7 @@ const migrations = [
   ['department_readers', 'access'],
   ['unit_gaps', 'suggestions'],
   ['monthly_usage', 'monthly'],
+  ['audit_archive', 'archive'],
 ]
 
 export async function initialize(pool) {

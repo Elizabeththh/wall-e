@@ -238,7 +238,7 @@ export function createApp(pool) {
       .optional()
       .parse(req.query.before)
     const { rows } = await pool.query(
-      `SELECT a.*,u.account FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id
+      `SELECT a.*,u.account FROM audit_history a LEFT JOIN users u ON u.id=a.actor_id
        WHERE $1::bigint IS NULL OR a.id<$1 ORDER BY a.id DESC LIMIT 50`,
       [cursor],
     )
