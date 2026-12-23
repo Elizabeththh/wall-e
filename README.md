@@ -27,7 +27,7 @@ npm run demo
 1. 以 admin 登录，在「用户管理 → 注册账号」输入姓名、账号、初始密码，选择已有院系或新建院系。可选无资质或 L1 至 L3，已核验的操作证自开户起有效 365 天。新建的是普通账号。
 2. 在「仪器管理 → 编辑与授权」勾选开放院系、设置台数并提交。未勾选任何院系时仅管理员可见。新院系默认没有权限。收回授权后，相关候补失效，已确认的预约保留，可在个人记录中查看或取消。已打开的浏览器可通过刷新立即更新目录，预约写入时始终复查权限。
 3. 用 student 和 new 分别登录，验证化学学院能看到高效液相色谱仪，物理学院不能。点击右上角姓名进入个人资料，查看院系、有效资质和审核历史。演示院系与配额仅用于测试，实际配置以院系清单为准。
-4. 多台示例为紫外可见分光光度计。每格一小时，数字显示剩余台数，黑色减号表示已满，黄色对号表示本人占用。键盘用 Tab 进入仪器行，左右键选时段，Enter 打开表单，Esc 关闭。选择起止时间后，系统寻找全程空闲的同一台仪器，自动分配机号。无空闲机号时可选择候补。每组可设 1–99 台，共用地点、维护状态和权限。缩减台数时不可移除仍有排期的机号。扩容会尝试递补。
+4. 多台示例为紫外可见分光光度计。每格一小时，数字显示剩余台数，黑色减号表示已满，黄色对号表示本人占用。键盘用 Tab 进入仪器行，左右键选时段，Enter 打开表单，Esc 关闭。选择起止时间后，系统按申请台数分配全程空闲的机号。数量不足时可整单候补，凑齐后一次转正。每组可设 1–99 台，共用地点、维护状态和权限。缩减台数时不可移除仍有排期的机号。扩容会尝试递补。
 
 ### 取消、审核与违规走查
 
@@ -50,11 +50,28 @@ npm run build
 npm start
 ```
 
-空库按顺序在同一事务中执行 sql/schema.sql、sql/seed.sql、sql/inventory.sql、sql/schedule.sql。也可对空库用 `psql -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql -f sql/inventory.sql -f sql/schedule.sql` 执行。
+空库可使用下面的命令一次性建库，所有脚本在同一事务内执行。
 
-旧版课程演示库请先备份，停掉原网站后运行 `npm run db:init`。该命令只加载后两个脚本，原正式预约按 1 号机迁移；已有 equipment_access 表会跳过升级。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
+```sh
+psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
+  -f sql/inventory.sql -f sql/schedule.sql -f sql/multiunit.sql \
+  -f sql/integrity.sql -f sql/history.sql
+```
+
+旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。发现主单与机号明细不一致时升级回滚，按报错中的预约编号核对原始数据。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
 
 开发时用 npm run dev 代替构建和启动。默认 HOST=127.0.0.1、PORT=3000，使用 HTTPS 时设置 SECURE_COOKIE=1。演示账号使用公开样例口令，切勿直接部署到公网。
+
+## 数据库设计走查
+
+- 在演示库执行下面的查询。第一条正常应返回零行。第二条可在取消前后分别执行，观察原单取消和候补转正。baseline 为真表示升级时的快照，recorded_at 是写入时间。事件不记录操作者。本人或管理员可通过 `GET /api/bookings/:id/history` 查询单笔历史。
+- 在 `tests/integrity.test.js` 中查看故意破坏分配的事务。事务内可从视图查到错配，提交时约束触发器返回 23514 并回滚。不要对业务表执行 TRUNCATE，它不会触发行级检查。
+
+```sql
+SELECT * FROM allocation_errors;
+SELECT booking_id, recorded_at, baseline, previous_state, state
+FROM booking_timeline ORDER BY id DESC LIMIT 12;
+```
 
 ## 验证与报告
 
