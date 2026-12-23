@@ -105,3 +105,38 @@ test('维护与抢约互斥，撤销维护按整单递补，日统计扣减维�
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
   assert.match(results.find((r) => r.status === 'rejected').reason.message, /已有预约|可用台数不足/)
 })
+
+test('院系按单统计签到、按台累计机时，旧单与取消不进入签到率', async (t) => {
+  const pool = await fixture(t)
+  const totals = async () => (await pool.query('SELECT * FROM department_usage WHERE id=1')).rows[0]
+  const before = await totals()
+  assert.equal(before.attendance_rate, null)
+  await pool.query(`CREATE OR REPLACE FUNCTION attendance_clock() RETURNS timestamptz
+    LANGUAGE sql VOLATILE AS $$ SELECT (current_date-2+time '08:07') AT TIME ZONE 'Asia/Shanghai' $$`)
+  await transaction(pool, async (client) => {
+    const { rows } =
+      await client.query(`INSERT INTO bookings(equipment_id,user_id,starts,ends,purpose,state,quantity,unit)
+      SELECT 4,1,current_date-2+h*interval '1 hour',current_date-2+(h+2)*interval '1 hour',
+        '签到统计','confirmed',2,1 FROM generate_series(8,12,2) h RETURNING id,starts`)
+    await client.query(
+      `INSERT INTO booking_units
+      SELECT id,equipment_id,n,starts,ends FROM bookings CROSS JOIN generate_series(1,2) n
+      WHERE id=ANY($1::int[])`,
+      [rows.map((r) => r.id)],
+    )
+    rows.sort((a, b) => a.starts - b.starts)
+    await client.query('CALL check_in(1,$1)', [rows[0].id])
+    await client.query('DELETE FROM booking_units WHERE booking_id=$1', [rows[2].id])
+    await client.query("UPDATE bookings SET state='cancelled' WHERE id=$1", [rows[2].id])
+  })
+  await pool.query(`CREATE OR REPLACE FUNCTION attendance_clock() RETURNS timestamptz
+    LANGUAGE sql VOLATILE AS $$ SELECT clock_timestamp() $$`)
+  assert.deepEqual(await totals(), {
+    ...before,
+    bookings: before.bookings + 2,
+    hours: before.hours + 8,
+    present: 1,
+    missed: 1,
+    attendance_rate: '50.0',
+  })
+})
