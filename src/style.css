@@ -89,7 +89,9 @@ textarea {
   min-height: 44px;
   width: 100%;
   line-height: 1.4;
-  transition: border-color 0.16s, background-color 0.16s;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s;
 }
 input:hover,
 select:hover,
@@ -1446,4 +1448,30 @@ legend {
   * {
     transition: none !important;
   }
+}
+.capacity {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.capacity summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.capacity[open] summary,
+.capacity .record-head {
+  margin-bottom: 12px;
+}
+.capacity table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.capacity th,
+.capacity td {
+  padding: 6px 2px;
+  border-bottom: var(--rule);
+}
+.capacity :is(th, td):first-child {
+  text-align: left;
 }

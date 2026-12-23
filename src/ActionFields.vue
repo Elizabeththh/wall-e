@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import { range, states, formatUnits } from './common'
-const props = defineProps({ type: String, form: Object, departments: Array })
+import { shift, hours, time, range, states, formatUnits } from './common'
+const props = defineProps({ type: String, form: Object, departments: Array, board: Object })
 const data = props.form.values
 const row = props.form.row
 const custom = ref(false)
@@ -58,7 +58,50 @@ function changeDepartment(event) {
       }}</small
     >
   </template>
+  <template v-else-if="type === '安排维护'">
+    <strong>{{ row.name }}</strong>
+    <label
+      >维护日期<input
+        type="date"
+        v-model="data.date"
+        :min="board.today"
+        :max="shift(board.today, 13)"
+        required
+    /></label>
+    <label
+      >维护机号<select v-model="data.unit">
+        <option v-for="n in row.quantity" :key="n" :value="n">{{ n }} 号机</option>
+      </select></label
+    >
+    <div class="pair">
+      <label
+        >维护开始<select
+          v-model="data.start"
+          @change="data.end = Math.max(data.end, data.start + 1)"
+        >
+          <option v-for="h in hours" :key="h" :value="h">{{ time(h) }}</option>
+        </select></label
+      >
+      <label
+        >维护结束<select v-model="data.end">
+          <option v-for="h in hours.filter((n) => n >= data.start)" :key="h" :value="h + 1">
+            {{ time(h + 1) }}
+          </option>
+        </select></label
+      >
+    </div>
+    <label>维护原因<textarea v-model.trim="data.reason" maxlength="200" required></textarea></label>
+  </template>
+  <div v-else-if="type === '撤销维护'" class="hint">
+    {{ row.day }} · {{ row.unit }} 号机 · {{ range(row) }} ·
+    {{ row.reason }}。撤销后会自动检查候补。
+  </div>
   <template v-else-if="type === '申请操作证'">
+    <label
+      >适用范围<select v-model="data.equipment">
+        <option v-for="s in form.scopes" :key="s.id" :value="s.id">{{ s.name }}</option>
+      </select></label
+    >
     <label
       >操作证等级<select v-model="data.level">
         <option v-for="l in 3" :key="l" :value="l">L{{ l }}</option>
@@ -74,7 +117,12 @@ function changeDepartment(event) {
     </label>
   </template>
   <template v-else-if="type === '审核申请'">
-    <div class="hint">{{ row.name }} · L{{ row.level }} 操作证<br />{{ row.proof }}</div>
+    <div class="hint">
+      {{ row.name }} · L{{ row.level }} ·
+      {{ row.scope_name ? row.scope_name + ' #' + row.equipment_id : '通用操作证' }}<br />{{
+        row.proof
+      }}
+    </div>
     <label
       >审核结果<select v-model="data.decision">
         <option value="approved">通过</option>
@@ -124,6 +172,12 @@ function changeDepartment(event) {
         </select></label
       >
     </div>
+    <label
+      >证书类型<select v-model="data.specialized">
+        <option :value="false">通用操作证</option>
+        <option :value="true">本组仪器专项操作证</option>
+      </select></label
+    >
     <label>技术参数<textarea v-model="data.specs" maxlength="500" required></textarea></label>
     <div class="pair">
       <label
@@ -141,6 +195,8 @@ function changeDepartment(event) {
   <div v-else class="hint">
     <strong>{{ row.name }}</strong> · #{{ row.id }}（{{ row.quantity || 1 }} 台{{
       row.units?.length ? ' · ' + formatUnits(row.units) : ''
-    }}）<br />{{ row.day }}　{{ range(row) }} · {{ row.owner }}<br />确认{{ type }}？释放的时段会自动分配给排队的候补。
+    }}）<br />{{ row.day }}　{{ range(row) }} · {{ row.owner }}<br />确认{{
+      type
+    }}？释放的时段会自动分配给排队的候补。
   </div>
 </template>

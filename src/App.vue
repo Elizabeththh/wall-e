@@ -66,7 +66,7 @@ async function refresh(day = board.value?.day) {
     }
     return
   }
-  if (page.value === 'equipment') records.value = {}
+  if (page.value === 'equipment') records.value = await api('/admin/operations')
   else if (page.value === 'users') records.value = { users: await api('/admin/users') }
   else records.value = await api('/records')
 }
@@ -155,8 +155,8 @@ const reason = computed(() => {
     return '所选时段已开始或已过期，请选择未来的整点时段'
   if (available.value.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
   if (user.value.blocked) return '账号当前处于停权期，可在「我的预约」中查看违规说明'
-  if (board.value.day_level < e.level)
-    return `预约该仪器需持有预约当日有效的 L${e.level} 或更高级操作证`
+  if (e.day_level < e.level)
+    return `预约该仪器需持有预约当日有效的 L${e.level} 或更高级${e.specialized ? '专项' : ''}操作证`
   return ''
 })
 function select(e, h) {
@@ -272,7 +272,11 @@ function submit() {
     </div>
   </header>
   <main class="wrap" :aria-busy="busy" tabindex="-1" ref="main">
-    <div v-if="error && !modal && page !== 'device' && (user || !board)" class="error between" role="alert">
+    <div
+      v-if="error && !modal && page !== 'device' && (user || !board)"
+      class="error between"
+      role="alert"
+    >
       {{ error }}<button @click="run(() => refresh())"><RefreshCw />重试</button>
     </div>
     <div v-if="busy" role="status" class="loading">加载中…</div>
@@ -364,13 +368,15 @@ function submit() {
           <div class="availability-bar" :class="{ warn: !enough }" aria-live="polite">
             <template v-if="enough">
               <strong>全程可用 {{ available.free }} / {{ selected.quantity }} 台</strong>
-              <span>预计分配 {{ formatUnits(available.freeUnits.slice(0, form.quantity || 1)) }}</span>
+              <span
+                >预计分配 {{ formatUnits(available.freeUnits.slice(0, form.quantity || 1)) }}</span
+              >
             </template>
             <template v-else>
               <strong v-if="available.free"
                 >当前仅 {{ available.free }} / {{ selected.quantity }} 台全程空闲</strong
               >
-              <strong v-else>当前时段已约满</strong>
+              <strong v-else>当前时段无空闲机号</strong>
               <span>提交后将整单加入候补，空位凑齐后自动为您确认。</span>
             </template>
           </div>
@@ -388,7 +394,7 @@ function submit() {
         </template>
         <button
           type="button"
-          v-if="reason && selected && board.day_level < selected.level && !user.admin"
+          v-if="reason && selected && selected.day_level < selected.level && !user.admin"
           class="primary"
           @click="go('profile')"
         >
@@ -396,7 +402,7 @@ function submit() {
         </button>
       </template>
       <template v-else>
-        <ActionFields :type="modal" :form="form" :departments="board.departments" />
+        <ActionFields :type="modal" :form="form" :board="board" :departments="board.departments" />
         <button class="primary" :disabled="busy">{{ busy ? '提交中…' : '确认提交' }}</button>
       </template>
       <div v-if="error" class="error" role="alert">{{ error }}</div>

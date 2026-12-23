@@ -71,12 +71,14 @@ const unitRows = computed(() => {
       if (!past && !slot) freeCount++
       const label = past
         ? `${unit} 号机 ${time(h)} 已过时`
-        : mine
-          ? `${unit} 号机 ${time(h)} 我的预约`
-          : taken
-            ? `${unit} 号机 ${time(h)} 已被占用`
-            : `${unit} 号机 ${time(h)} 空闲可预约`
-      return { h, past, mine, taken, free: !past && !slot, label }
+        : slot?.maintenance
+          ? `${unit} 号机 ${time(h)} 维护中`
+          : mine
+            ? `${unit} 号机 ${time(h)} 我的预约`
+            : taken
+              ? `${unit} 号机 ${time(h)} 已被占用`
+              : `${unit} 号机 ${time(h)} 空闲可预约`
+      return { h, past, mine, taken, maintenance: slot?.maintenance, free: !past && !slot, label }
     })
     return { unit, freeCount, cells }
   })
@@ -94,9 +96,7 @@ const summary = computed(() => {
   return { freeHours, totalHours, rate }
 })
 
-const available = computed(() =>
-  availability(props.board, props.device, start.value, end.value),
-)
+const available = computed(() => availability(props.board, props.device, start.value, end.value))
 
 const enough = computed(() => available.value.free >= quantity.value)
 
@@ -108,9 +108,10 @@ const reason = computed(() => {
   if (props.board.day < props.board.today || available.value.past)
     return '所选时段已开始或已过期，请选择未来的整点时段'
   if (available.value.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
-  if (props.board.user.blocked) return '账号当前处于停权期，暂无法提交新预约，可在「我的预约」查看说明'
-  if (props.board.day_level < d.level)
-    return `预约该仪器需持有预约当日有效的 L${d.level} 或更高级操作证`
+  if (props.board.user.blocked)
+    return '账号当前处于停权期，暂无法提交新预约，可在「我的预约」查看说明'
+  if (d.day_level < d.level)
+    return `预约该仪器需持有预约当日有效的 L${d.level} 或更高级${d.specialized ? '专项' : ''}操作证`
   return ''
 })
 
@@ -145,7 +146,7 @@ function submitBooking() {
       <div class="inline">
         <h1>{{ device.name }}</h1>
         <span class="badge" :class="device.state">{{ states[device.state] }}</span>
-        <span class="badge">L{{ device.level }} 操作证</span>
+        <span class="badge">L{{ device.level }} {{ device.specialized ? '专项' : '' }}操作证</span>
       </div>
       <div class="detail-meta">
         <span class="pill">{{ device.room }}</span>
@@ -199,9 +200,7 @@ function submitBooking() {
 
   <section v-if="device" class="machine-section">
     <div class="between legend">
-      <h2>
-        分机号排期 · {{ board.day.slice(5).replace('-', '/') }} {{ weekday(board.day) }}
-      </h2>
+      <h2>分机号排期 · {{ board.day.slice(5).replace('-', '/') }} {{ weekday(board.day) }}</h2>
       <div class="inline keys">
         <span><Plus />空闲</span><span><Minus />已被占用</span><span><Check />我的预约</span>
       </div>
@@ -239,9 +238,9 @@ function submitBooking() {
             @click="pickCell(c)"
           >
             <span class="mobile-time">{{ time(c.h) }}</span>
-            <X v-if="c.past" /><Check v-else-if="c.mine" /><Minus v-else-if="c.taken" /><Plus
-              v-else
-            />
+            <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
+              v-else-if="c.maintenance"
+            /><Minus v-else-if="c.taken" /><Plus v-else />
           </button>
         </div>
       </div>
@@ -277,9 +276,7 @@ function submitBooking() {
         <div class="availability-bar" :class="{ warn: !enough }" aria-live="polite">
           <template v-if="enough">
             <strong>全程可用 {{ available.free }} / {{ device.quantity }} 台</strong>
-            <span
-              >预计分配：{{ formatUnits(available.freeUnits.slice(0, quantity)) }}</span
-            >
+            <span>预计分配：{{ formatUnits(available.freeUnits.slice(0, quantity)) }}</span>
           </template>
           <template v-else>
             <strong>当前时段仅有 {{ available.free }} / {{ device.quantity }} 台全程空闲</strong>
@@ -302,8 +299,10 @@ function submitBooking() {
         </div>
       </template>
 
-      <div v-if="reason && board.day_level < device.level && !board.user.admin" class="inline">
-        <button type="button" class="primary" @click="emit('profile')">前往个人资料申请操作证</button>
+      <div v-if="reason && device.day_level < device.level && !board.user.admin" class="inline">
+        <button type="button" class="primary" @click="emit('profile')">
+          前往个人资料申请操作证
+        </button>
       </div>
     </form>
   </section>

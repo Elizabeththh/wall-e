@@ -162,9 +162,21 @@ try {
   }))
     await field(key).fill(value)
   await field('台数').fill('2')
+  await page
+    .getByRole('combobox', { name: '证书类型' })
+    .selectOption({ label: '本组仪器专项操作证' })
   await field('物理学院').check()
   await submit()
   await field('搜索记录').fill('T01')
+  await page.locator('article summary').click()
+  await click('安排维护')
+  await field('维护原因').fill('年度校准')
+  await submit()
+  await wait('0 / 27')
+  await shoot('capacity')
+  await click('撤销维护')
+  await submit()
+  assert.equal(await button('撤销维护').count(), 0)
   await click('编辑与授权')
   await page.getByRole('combobox', { name: '仪器状态' }).selectOption('maintenance')
   await submit()
@@ -180,6 +192,19 @@ try {
   await wait('physics-001')
   await wait('L2 操作证')
   await shoot('profile-mobile')
+  await click('申请操作证')
+  await page.getByRole('combobox', { name: '适用范围' }).selectOption({ index: 1 })
+  await field('培训凭证').fill('光路专项 A002')
+  await submit()
+  await wait('待审核')
+  assert.equal(
+    (
+      await pool.query(
+        "SELECT count(*)::int n FROM applications WHERE proof='光路专项 A002' AND equipment_id IS NOT NULL",
+      )
+    ).rows[0].n,
+    1,
+  )
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(
     await button('退出登录').evaluate((el) => getComputedStyle(el).transitionDuration),

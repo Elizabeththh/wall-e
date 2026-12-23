@@ -66,6 +66,7 @@ export function availability(board, device, start, end) {
   return {
     free: freeUnits.length,
     freeUnits,
+    maintenance: slots.filter((s) => s.maintenance).length,
     mine: slots.some((s) => s.mine),
     past: board.today === board.day && start <= board.hour,
   }

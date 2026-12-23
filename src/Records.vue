@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Search, Plus, ShieldCheck, RefreshCw } from '@lucide/vue'
-import { range, stamp, states, weekday, formatUnits } from './common'
+import { shift, range, stamp, states, weekday, formatUnits } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
 const emit = defineEmits(['open', 'refresh', 'detail'])
 const search = ref(''),
@@ -35,7 +35,15 @@ const filtered = computed(() =>
         .includes(search.value.trim().toLowerCase()),
   ),
 )
-const pending = computed(() => props.records.applications?.some((a) => !a.decision))
+const scopes = computed(() =>
+  [
+    { id: null, name: '通用操作证' },
+    ...props.board.equipment
+      .filter((e) => e.specialized)
+      .map((e) => ({ id: e.id, name: e.name + ' · ' + e.model + ' #' + e.id })),
+  ].filter((e) => !props.records.applications?.some((a) => !a.decision && a.equipment_id === e.id)),
+)
+const pending = computed(() => !scopes.value.length)
 
 const kpis = computed(() => {
   if (props.page === 'bookings') {
@@ -71,7 +79,7 @@ const kpis = computed(() => {
     const admins = u.filter((x) => x.admin).length
     return [
       { label: '注册用户', value: u.length, tone: '' },
-      { label: '已持有效操作证', value: certified, tone: 'accent' },
+      { label: '持有效通用证', value: certified, tone: 'accent' },
       { label: '覆盖院系', value: depts, tone: '' },
       { label: '管理员账号', value: admins, tone: '' },
     ]
@@ -104,6 +112,8 @@ function toggle() {
 function action(type, row) {
   const id = row?.id
   const paths = {
+    安排维护: '/admin/windows',
+    撤销维护: '/admin/windows/' + id + '/cancel',
     取消预约: '/bookings/' + id + '/cancel',
     退出候补: '/bookings/' + id + '/cancel',
     申请操作证: '/applications',
@@ -115,14 +125,20 @@ function action(type, row) {
     编辑仪器: '/admin/equipment/' + id,
   }
   const defaults = {
-    申请操作证: { level: Math.min(3, props.board.user.level + 1) },
+    安排维护: { equipment: id, unit: 1, date: shift(props.board.today, 1), start: 8, end: 9 },
+    申请操作证: { equipment: scopes.value[0]?.id, level: Math.min(3, props.board.user.level + 1) },
     审核申请: { decision: 'approved' },
     注册账号: { level: 0, department: '' },
-    新增仪器: { level: 1, state: 'online', quantity: 1, departments: [] },
+    新增仪器: { specialized: false, level: 1, state: 'online', quantity: 1, departments: [] },
     编辑仪器: row ? { ...row, departments: [...(row.departments || [])] } : null,
     登记违规: { booking: id, days: 7 },
   }
-  emit('open', type, { path: paths[type], row, values: { ...defaults[type] } })
+  emit('open', type, {
+    path: paths[type],
+    row,
+    scopes: scopes.value,
+    values: { ...defaults[type] },
+  })
 }
 function unitBadge(r) {
   const qty = r.quantity || 1
@@ -151,7 +167,8 @@ function unitBadge(r) {
   </div>
 
   <div v-if="!admin && board.user.blocked" class="error" style="margin-bottom: 24px">
-    当前账号预约权限暂停至 {{ stamp(board.user.blocked) }}，可在「我的预约 → 违规记录」查看具体说明。
+    当前账号预约权限暂停至 {{ stamp(board.user.blocked) }}，可在「我的预约 →
+    违规记录」查看具体说明。
   </div>
 
   <section v-if="kpis.length" class="kpi-strip" aria-label="数据概览">
@@ -175,14 +192,10 @@ function unitBadge(r) {
       <dd>{{ board.user.department }}</dd>
     </div>
     <div class="profile-level">
-      <dt>当前资质</dt>
+      <dt>通用资质</dt>
       <dd>{{ board.user.level ? 'L' + board.user.level + ' 操作证' : '暂无有效操作证' }}</dd>
       <div class="level-track" aria-hidden="true">
-        <span
-          v-for="l in 3"
-          :key="l"
-          class="level-step"
-          :class="{ active: board.user.level >= l }"
+        <span v-for="l in 3" :key="l" class="level-step" :class="{ active: board.user.level >= l }"
           >L{{ l }}</span
         >
       </div>
@@ -258,7 +271,7 @@ function unitBadge(r) {
     <article v-for="r in filtered" :key="r.id">
       <template v-if="page === 'users'">
         <div class="time-anchor">
-          <strong>{{ r.level ? 'L' + r.level + ' 操作证' : '暂无操作证' }}</strong>
+          <strong>{{ r.level ? 'L' + r.level + ' 操作证' : '暂无通用证' }}</strong>
           <small>{{ r.admin ? '系统管理员' : '实验室成员' }}</small>
         </div>
         <div class="record-main">
@@ -288,7 +301,9 @@ function unitBadge(r) {
           <div class="record-sub">{{ r.reason }}</div>
           <small>
             {{
-              r.revoked_at ? '已于 ' + stamp(r.revoked_at) + ' 撤销' : '限制至 ' + stamp(r.blocked_until)
+              r.revoked_at
+                ? '已于 ' + stamp(r.revoked_at) + ' 撤销'
+                : '限制至 ' + stamp(r.blocked_until)
             }}
             · 登记人：{{ r.issuer }}
           </small>
@@ -320,7 +335,9 @@ function unitBadge(r) {
             <template v-if="admin"> · 预约人：{{ r.owner }}（{{ r.account }}）</template>
           </div>
           <div v-if="r.status === 'invalid'" class="reason-note">
-            <span>{{ r.invalid_reason || '原候补条件已变更，未能自动生效，可重新查看排期。' }}</span>
+            <span>{{
+              r.invalid_reason || '原候补条件已变更，未能自动生效，可重新查看排期。'
+            }}</span>
             <button
               v-if="!admin && board.equipment.some((e) => e.id === r.equipment_id)"
               type="button"
@@ -353,7 +370,11 @@ function unitBadge(r) {
 
       <template v-else-if="page === 'applications' || page === 'profile'">
         <div class="time-anchor">
-          <strong>L{{ r.level }} 操作证</strong>
+          <strong
+            >L{{ r.level }} 操作证{{
+              r.scope_name ? ' · ' + r.scope_name + ' #' + r.equipment_id : ''
+            }}</strong
+          >
           <small>{{ stamp(r.submitted_at) }}</small>
         </div>
         <div class="record-main">
@@ -383,7 +404,7 @@ function unitBadge(r) {
       <template v-else>
         <div class="time-anchor">
           <strong>共 {{ r.quantity }} 台</strong>
-          <span>L{{ r.level }} 资质</span>
+          <span>L{{ r.level }} {{ r.specialized ? '专项' : '通用' }}资质</span>
           <small>{{ r.category }}</small>
         </div>
         <div class="record-main">
@@ -397,6 +418,38 @@ function unitBadge(r) {
             <span v-if="!grantNames(r).length" class="pill amber">暂未对院系开放</span>
           </div>
           <div class="record-sub">{{ r.specs }}</div>
+          <details class="capacity">
+            <summary>机时统计与维护计划</summary>
+            <button v-if="r.state === 'online'" @click="action('安排维护', r)">安排维护</button>
+            <div
+              class="record-head"
+              v-for="w in records.windows.filter((x) => x.equipment_id === r.id)"
+              :key="w.id"
+            >
+              <span>{{ w.day }} · {{ w.unit }} 号机 · {{ range(w) }} · {{ w.reason }}</span>
+              <button v-if="w.cancellable" @click="action('撤销维护', w)">撤销维护</button>
+              <span v-else>维护中</span>
+            </div>
+            <p>仅统计尚未开始的整点机时。预约率为已预约机时占扣除维护后开放机时的比例。</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>维护</th>
+                  <th>预约 / 开放</th>
+                  <th>预约率</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in records.daily.filter((x) => x.equipment_id === r.id)" :key="d.day">
+                  <td>{{ d.day.slice(5) }}</td>
+                  <td>{{ d.service }}</td>
+                  <td>{{ d.booked }} / {{ d.capacity }}</td>
+                  <td>{{ d.rate === null ? '—' : d.rate + '%' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </details>
         </div>
         <div class="record-side">
           <span class="badge" :class="r.state">{{ states[r.state] }}</span>

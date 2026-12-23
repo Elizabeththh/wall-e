@@ -49,13 +49,23 @@ function describe(e, h) {
       : stats.free
         ? '剩余 ' + stats.free + ' 台'
         : '已满，可候补'
-  return { ...stats, h, label: e.name + ' ' + time(h) + ' ' + label }
+  return {
+    ...stats,
+    h,
+    label:
+      e.name +
+      ' ' +
+      time(h) +
+      ' ' +
+      label +
+      (stats.maintenance ? '，维护 ' + stats.maintenance + ' 台' : ''),
+  }
 }
 const devices = computed(() =>
   props.board.equipment
     .filter(
       (e) =>
-        (!qualified.value || e.level <= props.board.day_level) &&
+        (!qualified.value || e.level <= e.day_level) &&
         (!category.value || e.category === category.value) &&
         [e.name, e.model, e.room]
           .join(' ')
@@ -70,7 +80,9 @@ const devices = computed(() =>
     <div class="hero-copy">
       <div class="inline">
         <h1>仪器预约</h1>
-        <span class="badge yellow">{{ board.user.admin ? '全部院系' : board.user.department }}</span>
+        <span class="badge yellow">{{
+          board.user.admin ? '全部院系' : board.user.department
+        }}</span>
       </div>
       <p>点击任意时段格即可快捷预约（支持选多台），点击仪器名称查看分机号排期与参数详情。</p>
     </div>
@@ -148,7 +160,10 @@ const devices = computed(() =>
     <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
       <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
         <strong>{{ e.name }} <ArrowUpRight /></strong>
-        <span>{{ e.room }} · L{{ e.level }} · {{ e.quantity }} 台</span>
+        <span
+          >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
+          {{ e.quantity }} 台</span
+        >
       </button>
       <div
         v-if="e.state === 'online'"
@@ -169,7 +184,9 @@ const devices = computed(() =>
           @click="c.mine ? emit('records') : emit('select', e, c.h)"
         >
           <span class="mobile-time">{{ time(c.h) }}</span>
-          <X v-if="c.past" /><Check v-else-if="c.mine" /><Minus v-else-if="!c.free" />
+          <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
+            v-else-if="c.maintenance && !c.free"
+          /><Minus v-else-if="!c.free" />
           <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><Plus v-else />
         </button>
       </div>
