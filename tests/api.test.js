@@ -130,6 +130,15 @@ test('候补按序，多段递补，拒绝越权、重复、二次取消', async
     'confirmed',
   ])
   await cancel('admin', b.id)
+  const path = '/bookings/' + b.id + '/history'
+  await request('zhou', path, null, 404)
+  const events = await request('chen', path)
+  assert.deepEqual(await request('admin', path), events)
+  assert.deepEqual(events.map((e) => [e.previous_state, e.state, e.baseline]), [
+    [null, 'waiting', false],
+    ['waiting', 'confirmed', false],
+    ['confirmed', 'cancelled', false],
+  ])
   assert.equal(await state(c.id), 'confirmed')
 })
 test('部分释放仍有冲突，退出候补后不递补；状态由视图推导', async () => {

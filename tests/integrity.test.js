@@ -39,3 +39,30 @@ test('约束延迟到提交，拒绝缺机、错配、候补占机和首机号�
     assert.equal((await pool.query('SELECT * FROM allocation_errors')).rowCount, 0)
   }
 })
+
+test('存量只记快照，取消与递补事件一起回滚，终态不能重开', async (t) => {
+  const pool = await fixture(t)
+  const events = async () => (await pool.query('SELECT * FROM booking_timeline ORDER BY id')).rows
+  const initial = await events()
+  assert.ok(initial.length && initial.every((e) => e.baseline && !e.previous_state))
+  assert.equal(await initialize(pool), false)
+  assert.deepEqual(await events(), initial)
+  const { id } = (await pool.query(reserve, [1])).rows[0]
+  await pool.query(reserve, [2])
+  const before = await events()
+  const cancel = 'CALL cancel_booking(1,$1)'
+  await assert.rejects(
+    transaction(pool, async (client) => {
+      await client.query(cancel, [id])
+      assert.equal((await client.query('SELECT * FROM booking_events')).rowCount, before.length + 2)
+      throw new Error('模拟回滚')
+    }),
+    /模拟回滚/,
+  )
+  assert.deepEqual(await events(), before)
+  await pool.query(cancel, [id])
+  await assert.rejects(pool.query("UPDATE bookings SET state='waiting' WHERE id=$1", [id]), {
+    code: '23514',
+  })
+  assert.equal((await events()).length, before.length + 2)
+})

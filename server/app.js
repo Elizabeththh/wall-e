@@ -143,6 +143,16 @@ export function createApp(pool) {
     )
     res.json({ bookings, applications, violations })
   })
+  api.get('/bookings/:id/history', async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT t.recorded_at,t.baseline,t.previous_state,t.state
+       FROM booking_timeline t JOIN bookings b ON b.id=t.booking_id
+       WHERE t.booking_id=$1 AND (b.user_id=$2 OR $3) ORDER BY t.id`,
+      [id.parse(req.params.id), req.user.id, req.user.admin],
+    )
+    if (!rows.length) fail(404, '未找到预约')
+    res.json(rows)
+  })
   api.post('/bookings', async (req, res) => {
     const b = booking.parse(req.body)
     const {
