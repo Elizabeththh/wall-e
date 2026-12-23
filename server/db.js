@@ -32,13 +32,15 @@ export async function initialize(pool) {
     const { rows } = await client.query(
       `SELECT to_regclass(current_schema() || '.equipment') AS existing,
               to_regclass(current_schema() || '.equipment_access') AS upgraded,
-              to_regclass(current_schema() || '.booking_units') AS multiunit`,
+              to_regclass(current_schema() || '.booking_units') AS multiunit,
+              to_regclass(current_schema() || '.allocation_errors') AS checked`,
     )
-    if (rows[0].multiunit) return false
+    if (rows[0].checked) return false
     const files = []
     if (!rows[0].existing) files.push('schema', 'seed')
     if (!rows[0].upgraded) files.push('inventory', 'schedule')
-    files.push('multiunit')
+    if (!rows[0].multiunit) files.push('multiunit')
+    files.push('integrity')
     for (const file of files) {
       await client.query(await readFile(`sql/${file}.sql`, 'utf8'))
     }
