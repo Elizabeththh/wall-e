@@ -1,17 +1,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Minus,
-  Check,
-  X,
-  Wrench,
-} from '@lucide/vue'
-import { api, shift, weekday, states, time, hours, availability, formatUnits } from './common'
+import { ArrowLeft, ArrowRight, CalendarSearch, Info, Minus, Check, X, Wrench } from '@lucide/vue'
+import WeekPicker from './WeekPicker.vue'
+import TimeFields from './TimeFields.vue'
+import { api, bookingIssue, states, time, hours, availability, formatUnits } from './common'
 
 const props = defineProps({
   board: Object,
@@ -21,6 +13,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['back', 'date', 'book', 'records', 'profile'])
 
+const panel = ref()
 const start = ref(8)
 const end = ref(9)
 const quantity = ref(1)
@@ -71,22 +64,8 @@ function pickDefaultStart() {
   quantity.value = 1
 }
 
-watch(
-  () => [props.device?.id, props.board?.day],
-  () => pickDefaultStart(),
-  { immediate: true },
-)
-
-const days = computed(() => {
-  const { today, day } = props.board
-  const offset = day < shift(today, 7) ? 0 : 7
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = shift(today, i + offset)
-    return {
-      date,
-      label: date === today ? '今天' : date === shift(today, 1) ? '明天' : weekday(date),
-    }
-  })
+watch([() => props.device?.id, () => props.board?.day], () => pickDefaultStart(), {
+  immediate: true,
 })
 
 const unitRows = computed(() => {
@@ -133,20 +112,9 @@ const available = computed(() => availability(props.board, props.device, start.v
 
 const enough = computed(() => available.value.free >= quantity.value)
 
-const reason = computed(() => {
-  const d = props.device
-  if (!d) return '未找到该仪器，请返回重新选择'
-  if (d.state !== 'online') return `该仪器目前处于「${states[d.state]}」状态，暂不可预约`
-  if (props.board.user.admin) return '管理员账号用于查看排期与管理设备，预约请使用个人账号。'
-  if (props.board.day < props.board.today || available.value.past)
-    return '所选时段已开始或已过期，请选择未来的整点时段'
-  if (available.value.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
-  if (props.board.user.blocked)
-    return '账号当前处于停权期，暂无法提交新预约，可在「我的预约」查看说明'
-  if (d.day_level < d.level)
-    return `预约该仪器需持有预约当日有效的 L${d.level} 或更高级${d.specialized ? '专项' : ''}操作证`
-  return ''
-})
+const reason = computed(() =>
+  bookingIssue(props.board, props.device, available.value, start.value, end.value, quantity.value),
+)
 
 function pickCell(cell) {
   if (cell.past) return
@@ -154,12 +122,14 @@ function pickCell(cell) {
     emit('records')
     return
   }
+  if (props.board.user.admin) return
+  end.value = Math.min(22, cell.h + end.value - start.value)
   start.value = cell.h
-  if (end.value <= cell.h) end.value = cell.h + 1
+  panel.value?.scrollIntoView({ block: 'nearest' })
 }
 
 function submitBooking() {
-  if (reason.value || !purpose.value) return
+  if (reason.value || !purpose.value || finding.value) return
   emit('book', {
     equipment: props.device.id,
     date: props.board.day,
@@ -208,40 +178,8 @@ function submitBooking() {
     </div>
   </section>
 
-  <div class="week" aria-label="选择预约日期">
-    <button
-      aria-label="前七天"
-      :disabled="days[0].date === board.today"
-      @click="emit('date', shift(board.day, -7))"
-    >
-      <ChevronLeft />
-    </button>
-    <button
-      v-for="d in days"
-      :key="d.date"
-      :aria-label="d.date"
-      :aria-pressed="board.day === d.date"
-      @click="emit('date', d.date)"
-    >
-      <span>{{ d.label }}</span><strong>{{ d.date.slice(5).replace('-', '/') }}</strong>
-    </button>
-    <button
-      aria-label="后七天"
-      :disabled="days[0].date !== board.today"
-      @click="emit('date', shift(board.day, 7))"
-    >
-      <ChevronRight />
-    </button>
-  </div>
-
   <section v-if="device" class="machine-section">
-    <div class="between legend">
-      <h2>分机号排期 · {{ board.day.slice(5).replace('-', '/') }} {{ weekday(board.day) }}</h2>
-      <div class="inline keys">
-        <span><Plus />空闲</span><span><Minus />已被占用</span><span><Check />我的预约</span>
-      </div>
-    </div>
-
+    <WeekPicker :board="board" @date="emit('date', $event)" />
     <div v-if="device.state !== 'online'" class="empty">
       <Wrench />该仪器目前处于「{{ states[device.state] }}」状态，暂无法查看或预约时段。
     </div>
@@ -264,11 +202,12 @@ function submitBooking() {
             class="cell"
             :class="{
               full: c.taken,
+              service: c.maintenance,
               mine: c.mine,
               past: c.past,
-              picked: !c.past && !c.mine && c.h >= start && c.h < end,
+              picked: !board.user.admin && !c.past && !c.mine && c.h >= start && c.h < end,
             }"
-            :disabled="c.past"
+            :disabled="c.past || board.user.admin"
             :title="c.label"
             :aria-label="c.label"
             @click="pickCell(c)"
@@ -276,45 +215,35 @@ function submitBooking() {
             <span class="mobile-time">{{ time(c.h) }}</span>
             <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
               v-else-if="c.maintenance"
-            /><Minus v-else-if="c.taken" /><Plus v-else />
+            /><Minus v-else-if="c.taken" /><i v-else class="free-dot" />
           </button>
         </div>
       </div>
-      <p class="note">点击任意时段格即可快速定位开始时间，高亮框表示当前选中的预约区间。</p>
+      <p v-if="!board.user.admin" class="note">
+        <Info />选择时段设置开始时间，机号由系统按全程空闲情况分配。
+      </p>
     </template>
   </section>
 
-  <section v-if="device && device.state === 'online'" class="booking-panel">
+  <div v-if="error" class="error" role="alert">{{ error }}</div>
+  <section
+    ref="panel"
+    v-if="!board.user.admin && device && device.state === 'online'"
+    class="booking-panel"
+  >
     <h2>提交预约 · {{ board.day }}（{{ end - start }} 小时）</h2>
     <form @submit.prevent="submitBooking">
-      <div :class="device.quantity > 1 ? 'triple' : 'pair'">
-        <label
-          >开始时间<select v-model="start" @change="end = Math.max(end, start + 1)">
-            <option v-for="h in hours" :value="h" :key="h">{{ time(h) }}</option>
-          </select></label
-        >
-        <label
-          >结束时间<select v-model="end">
-            <option v-for="h in hours.filter((h) => h >= start)" :value="h + 1" :key="h">
-              {{ time(h + 1) }}
-            </option>
-          </select></label
-        >
-        <label v-if="device.quantity > 1"
-          >需要台数<select v-model.number="quantity">
-            <option v-for="n in device.quantity" :value="n" :key="n">{{ n }} 台</option>
-          </select></label
-        >
-      </div>
-
-      <div v-if="!board.user.admin" class="inline">
-        <button type="button" :disabled="finding" @click="findSlots">查找同日其他空档</button>
-        <button
-          v-for="o in options"
-          type="button"
-          :key="o.start_hour"
-          @click="chooseSlot(o)"
-        >
+      <TimeFields
+        :device="device"
+        v-model:start="start"
+        v-model:end="end"
+        v-model:quantity="quantity"
+      />
+      <div class="inline options">
+        <button type="button" :disabled="finding" @click="findSlots">
+          <CalendarSearch />{{ finding ? '查找中…' : '查找同日其他空档' }}
+        </button>
+        <button v-for="o in options" type="button" :key="o.start_hour" @click="chooseSlot(o)">
           {{ time(o.start_hour) }} – {{ time(o.end_hour) }} · {{ formatUnits(o.units) }}
         </button>
         <small v-if="options?.length === 0">当日没有满足台数、时长和准入条件的其他空档。</small>
@@ -340,9 +269,9 @@ function submitBooking() {
             maxlength="200"
           ></textarea>
         </label>
-        <div v-if="error" class="error" role="alert">{{ error }}</div>
+
         <div class="inline">
-          <button class="primary" :disabled="busy || !purpose">
+          <button class="primary" :disabled="busy || finding || !purpose">
             {{ enough ? `确认预约（${quantity} 台）` : `加入候补（${quantity} 台）` }}<ArrowRight />
           </button>
         </div>

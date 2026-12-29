@@ -1,17 +1,31 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  ChevronLeft,
-  ChevronRight,
   Search,
-  Plus,
+  BadgeCheck,
   Minus,
   Check,
   ArrowUpRight,
   Wrench,
   X,
+  Microscope,
+  FlaskConical,
+  AudioLines,
+  Atom,
+  TestTubes,
+  Info,
+  SearchX,
+  RotateCcw,
 } from '@lucide/vue'
-import { shift, weekday, states, time, hours, availability } from './common'
+import WeekPicker from './WeekPicker.vue'
+import { states, time, hours, availability } from './common'
+const icons = {
+  显微成像: Microscope,
+  色谱分析: TestTubes,
+  光谱分析: AudioLines,
+  材料表征: Atom,
+  样品制备: FlaskConical,
+}
 const props = defineProps({ board: Object })
 const emit = defineEmits(['date', 'select', 'detail', 'records'])
 const search = ref(''),
@@ -22,17 +36,6 @@ function reset() {
   category.value = ''
   qualified.value = false
 }
-const days = computed(() => {
-  const { today, day } = props.board
-  const start = day < shift(today, 7) ? 0 : 7
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = shift(today, i + start)
-    return {
-      date,
-      label: date === today ? '今天' : date === shift(today, 1) ? '明天' : weekday(date),
-    }
-  })
-})
 function moveHour(event) {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
   if (!step) return
@@ -76,20 +79,11 @@ const devices = computed(() =>
 )
 </script>
 <template>
-  <section class="hero-banner">
-    <div class="hero-copy">
-      <div class="inline">
-        <h1>仪器预约</h1>
-        <span class="badge yellow">{{
-          board.user.admin ? '全部院系' : board.user.department
-        }}</span>
-      </div>
-      <p>点击任意时段格即可快捷预约（支持选多台），点击仪器名称查看分机号排期与参数详情。</p>
+  <div class="between title">
+    <div class="inline">
+      <h1>仪器预约</h1>
+      <span class="badge yellow">{{ board.user.admin ? '全部院系' : board.user.department }}</span>
     </div>
-    <img class="hero-mascot" src="/walle-3d.svg" width="112" height="112" alt="WALL-E 实验室助手" />
-  </section>
-
-  <div class="between toolbar-row">
     <div class="inline filters">
       <label class="search"
         ><Search /><input
@@ -106,51 +100,26 @@ const devices = computed(() =>
       </select>
       <button
         v-if="!board.user.admin"
-        class="compact"
+        class="qualified"
         :aria-pressed="qualified"
         @click="qualified = !qualified"
       >
-        <Check v-if="qualified" />符合资质
+        <BadgeCheck />符合资质
+      </button>
+
+      <button
+        v-if="devices.length && (search || category || qualified)"
+        class="square"
+        title="清除筛选"
+        aria-label="清除筛选"
+        @click="reset"
+      >
+        <RotateCcw />
       </button>
     </div>
   </div>
-
-  <div class="week" aria-label="选择预约日期">
-    <button
-      aria-label="前七天"
-      :disabled="days[0].date === board.today"
-      @click="emit('date', shift(board.day, -7))"
-    >
-      <ChevronLeft />
-    </button>
-    <button
-      v-for="d in days"
-      :key="d.date"
-      :aria-label="d.date"
-      :aria-pressed="board.day === d.date"
-      @click="emit('date', d.date)"
-    >
-      <span>{{ d.label }}</span><strong>{{ d.date.slice(5).replace('-', '/') }}</strong>
-    </button>
-    <button
-      aria-label="后七天"
-      :disabled="days[0].date !== board.today"
-      @click="emit('date', shift(board.day, 7))"
-    >
-      <ChevronRight />
-    </button>
-  </div>
-
   <section class="calendar">
-    <div class="between legend">
-      <h2>
-        {{ board.day.slice(0, 4) }} 年 {{ Number(board.day.slice(5, 7)) }} 月
-        {{ Number(board.day.slice(8)) }} 日
-      </h2>
-      <div class="inline keys">
-        <span><Plus />可预约</span><span><Minus />已满可候补</span><span><Check />我的预约</span>
-      </div>
-    </div>
+    <WeekPicker :board="board" @date="emit('date', $event)" />
     <div class="gridrow head" aria-hidden="true">
       <strong>仪器信息 · 共 {{ devices.length }} 种</strong>
       <div class="rail">
@@ -159,11 +128,16 @@ const devices = computed(() =>
     </div>
     <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
       <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
-        <strong>{{ e.name }} <ArrowUpRight /></strong>
-        <span
-          >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
-          {{ e.quantity }} 台</span
-        >
+        <span class="device-icon" :data-category="e.category"
+          ><component :is="icons[e.category] || FlaskConical"
+        /></span>
+        <span class="device-copy"
+          ><strong>{{ e.name }} <ArrowUpRight /></strong>
+          <span
+            >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
+            {{ e.quantity }} 台</span
+          >
+        </span>
       </button>
       <div
         v-if="e.state === 'online'"
@@ -176,18 +150,22 @@ const devices = computed(() =>
           v-for="c in cells"
           :key="c.h"
           class="cell"
-          :class="{ full: !c.free && !c.past, mine: c.mine, past: c.past }"
+          :class="{ full: !c.free, service: c.maintenance && !c.free, mine: c.mine, past: c.past }"
           :disabled="c.past"
           :tabindex="c.h === cells.find((item) => !item.past)?.h ? 0 : -1"
           :title="c.label"
           :aria-label="c.label"
-          @click="c.mine ? emit('records') : emit('select', e, c.h)"
+          @click="
+            board.user.admin ? emit('detail', e) : c.mine ? emit('records') : emit('select', e, c.h)
+          "
         >
           <span class="mobile-time">{{ time(c.h) }}</span>
           <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
             v-else-if="c.maintenance && !c.free"
-          /><Minus v-else-if="!c.free" />
-          <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><Plus v-else />
+          /><Minus v-else-if="!c.free" /> <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><i
+            v-else
+            class="free-dot"
+          />
         </button>
       </div>
       <button v-else class="closed" @click="emit('detail', e)">
@@ -196,10 +174,14 @@ const devices = computed(() =>
     </div>
     <div v-if="!devices.length" class="empty">
       <template v-if="board.equipment.length"
-        >未找到符合条件的仪器<button @click="reset">清除筛选</button></template
+        ><SearchX />未找到符合条件的仪器<button @click="reset">清除筛选</button></template
       >
       <template v-else>所在院系暂未开放可预约仪器，请联系管理员配置权限。</template>
     </div>
-    <p v-else class="note">每格 1 小时，数字表示该时段剩余台数；点击仪器名称可查看各机号排期。</p>
+    <p v-else class="note">
+      <Info />每格 1 小时，数字表示剩余台数。{{
+        board.user.admin ? '选择仪器查看分机排期。' : '选择时段快捷预约，点击仪器名称查看分机排期。'
+      }}
+    </p>
   </section>
 </template>

@@ -14,11 +14,12 @@ import {
 } from '@lucide/vue'
 import Brand from './Brand.vue'
 import Login from './Login.vue'
+import TimeFields from './TimeFields.vue'
 import Board from './Board.vue'
 import DeviceDetail from './DeviceDetail.vue'
 import Records from './Records.vue'
 import ActionFields from './ActionFields.vue'
-import { api, time, hours, states, availability, formatUnits } from './common'
+import { api, bookingIssue, availability, formatUnits } from './common'
 const board = ref(null),
   user = computed(() => board.value?.user),
   records = ref(null)
@@ -70,6 +71,7 @@ function reset() {
   activeDeviceId.value = null
   records.value = null
   notice.value = ''
+  previousFocus = null
 }
 async function refresh(day = board.value?.day) {
   const data = await api('/board' + (day ? '?date=' + day : '')).catch((err) => {
@@ -130,7 +132,8 @@ async function open(type, data) {
   modal.value = type
   await nextTick()
   dialog.value.showModal()
-  dialog.value.querySelector('input,select,textarea')?.focus()
+  const target = type === '预约仪器' ? 'textarea' : 'input,select,textarea'
+  if (window.matchMedia('(pointer:fine)').matches) dialog.value.querySelector(target)?.focus()
 }
 function login(credentials) {
   run(async () => {
@@ -157,7 +160,17 @@ function go(to) {
   main.value.focus({ preventScroll: true })
   run(() => refresh())
 }
+let previousFocus, previousScroll
+async function backToBoard() {
+  if (busy.value) return
+  go('board')
+  await nextTick()
+  window.scrollTo(0, previousScroll)
+  previousFocus?.focus({ preventScroll: true })
+}
 function openDetail(e) {
+  previousScroll = page.value === 'board' ? window.scrollY : 0
+  previousFocus = page.value === 'board' ? document.activeElement : null
   if (busy.value) return
   close()
   activeDeviceId.value = typeof e === 'number' ? e : e.id
@@ -174,27 +187,11 @@ const available = computed(() =>
 )
 const enough = computed(() => available.value.free >= (form.value.quantity || 1))
 const reason = computed(() => {
-  const e = selected.value
-  if (!e) return '该仪器的访问权限已变更，请重新选择'
-  if (e.state !== 'online') return `该仪器目前处于「${states[e.state]}」状态，暂不可预约`
-  if (user.value.admin) return '管理员账号用于查看排期与管理设备，预约请使用个人账号。'
-  if (form.value.date < board.value.today || available.value.past)
-    return '所选时段已开始或已过期，请选择未来的整点时段'
-  if (available.value.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
-  if (user.value.blocked) return '账号当前处于停权期，可在「我的预约」中查看违规说明'
-  if (e.day_level < e.level)
-    return `预约该仪器需持有预约当日有效的 L${e.level} 或更高级${e.specialized ? '专项' : ''}操作证`
-  return ''
+  const { start, end, quantity } = form.value
+  return bookingIssue(board.value, selected.value, available.value, start, end, quantity)
 })
-function select(e, h) {
-  const first = hours.find((t) => {
-    const a = availability(board.value, e, t, t + 1)
-    return a.free && !a.mine && !a.past
-  })
-  const start =
-    h ??
-    first ??
-    (board.value.day === board.value.today ? Math.min(21, Math.max(8, board.value.hour + 1)) : 8)
+function select(e, start) {
+  if (busy.value) return
   open('预约仪器', {
     equipment: e.id,
     date: board.value.day,
@@ -294,21 +291,22 @@ function submit() {
     <div v-if="busy" role="status" class="loading">加载中…</div>
     <Login v-if="board && !user" :busy="busy" :error="error" @login="login" />
     <template v-if="user">
-      <Board
-        v-if="page === 'board'"
-        :board="board"
-        @select="select"
-        @detail="openDetail"
-        @date="(day) => run(() => refresh(day))"
-        @records="go('bookings')"
-      />
-      <DeviceDetail
-        v-else-if="page === 'device' && activeDevice"
+      <KeepAlive
+        ><Board
+          v-if="page === 'board'"
+          :board="board"
+          @select="select"
+          @detail="openDetail"
+          @date="(day) => run(() => refresh(day))"
+          @records="go('bookings')"
+        /> </KeepAlive
+      ><DeviceDetail
+        v-if="page === 'device' && activeDevice"
         :board="board"
         :device="activeDevice"
         :busy="busy"
         :error="error"
-        @back="go('board')"
+        @back="backToBoard"
         @date="(day) => run(() => refresh(day))"
         @book="submitFromDetail"
         @records="go('bookings')"
@@ -339,7 +337,13 @@ function submit() {
     <form @submit.prevent="submit" v-if="modal">
       <div class="between">
         <h2 id="dialog-title">{{ modal }}</h2>
-        <button type="button" class="plain" aria-label="关闭" :disabled="busy" @click="close">
+        <button
+          type="button"
+          class="plain square"
+          aria-label="关闭"
+          :disabled="busy"
+          @click="close"
+        >
           <X />
         </button>
       </div>
@@ -355,28 +359,12 @@ function submit() {
             >本院当日剩余 {{ selected.remaining }} 机时</small
           >
           <strong>{{ form.date }} · {{ form.end - form.start }} 小时</strong>
-          <div :class="selected.quantity > 1 ? 'triple' : 'pair'">
-            <label
-              >开始时间<select
-                v-model="form.start"
-                @change="form.end = Math.max(form.end, form.start + 1)"
-              >
-                <option v-for="h in hours" :value="h" :key="h">{{ time(h) }}</option>
-              </select></label
-            >
-            <label
-              >结束时间<select v-model="form.end">
-                <option v-for="h in hours.filter((h) => h >= form.start)" :value="h + 1" :key="h">
-                  {{ time(h + 1) }}
-                </option>
-              </select></label
-            >
-            <label v-if="selected.quantity > 1"
-              >需要台数<select v-model.number="form.quantity">
-                <option v-for="n in selected.quantity" :value="n" :key="n">{{ n }} 台</option>
-              </select></label
-            >
-          </div>
+          <TimeFields
+            :device="selected"
+            v-model:start="form.start"
+            v-model:end="form.end"
+            v-model:quantity="form.quantity"
+          />
         </template>
         <div v-if="reason" class="error">{{ reason }}</div>
         <template v-else>

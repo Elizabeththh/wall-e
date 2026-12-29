@@ -75,3 +75,19 @@ export function availability(board, device, start, end) {
     past: board.today === board.day && start <= board.hour,
   }
 }
+
+export function bookingIssue(board, device, available, start, end, quantity) {
+  if (!device) return '该仪器的访问权限已变更，请重新选择'
+  if (device.state !== 'online') return `该仪器目前处于「${states[device.state]}」状态，暂不可预约`
+  if (board.user.admin) return '请使用个人账号预约仪器'
+  if (board.day < board.today || available.past) return '所选时段已开始，请选择未来的整点时段'
+  if (available.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
+  if (board.user.blocked) return '账号当前处于停权期，可在「我的预约」中查看违规说明'
+  if (device.day_level < device.level)
+    return `请先取得预约当日有效的 L${device.level} 或更高级${device.specialized ? '专项' : ''}操作证`
+  if (quantity > device.quantity) return '仪器台数已变更，请重新选择'
+  const cost = (end - start) * quantity
+  if (available.free >= quantity && device.remaining != null && cost > device.remaining)
+    return `本次需要 ${cost} 机时，本院当天仅剩 ${device.remaining} 机时。请减少台数、缩短时间或改约其他日期。`
+  return ''
+}
