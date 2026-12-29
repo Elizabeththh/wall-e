@@ -1,6 +1,18 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { LogOut, UserRound, X, RefreshCw, Check, ArrowRight, Clock3 } from '@lucide/vue'
+import {
+  LogOut,
+  X,
+  RefreshCw,
+  Check,
+  ArrowRight,
+  CalendarDays,
+  CalendarCheck2,
+  Microscope,
+  Users,
+  BadgeCheck,
+} from '@lucide/vue'
+import Brand from './Brand.vue'
 import Login from './Login.vue'
 import Board from './Board.vue'
 import DeviceDetail from './DeviceDetail.vue'
@@ -19,6 +31,13 @@ const modal = ref(''),
   form = ref({}),
   dialog = ref(),
   main = ref()
+const navIcons = {
+  board: CalendarDays,
+  bookings: CalendarCheck2,
+  equipment: Microscope,
+  users: Users,
+  applications: BadgeCheck,
+}
 const nav = computed(() =>
   user.value?.admin
     ? {
@@ -228,58 +247,43 @@ function submit() {
 }
 </script>
 <template>
-  <header>
+  <header v-if="user">
     <div class="wrap top">
-      <div class="brand">
+      <button type="button" class="brand-btn" aria-label="返回仪器预约首页" @click="go('board')">
+        <Brand />
+      </button>
+      <nav>
         <button
-          v-if="user"
-          type="button"
-          class="brand-btn"
-          aria-label="返回仪器预约首页"
-          @click="go('board')"
+          v-for="(label, key) in nav"
+          :key="key"
+          :aria-current="
+            page === key || (page === 'device' && key === 'board') ? 'page' : undefined
+          "
+          class="plain"
+          @click="go(key)"
         >
-          <img class="brand-logo" src="/logo.svg" width="30" height="30" alt="" />
-          <span class="wordmark">WALL<span>·</span>E</span>
+          <component :is="navIcons[key]" />{{ label }}
         </button>
-        <template v-else>
-          <img class="brand-logo" src="/logo.svg" width="30" height="30" alt="" />
-          <span class="wordmark">WALL<span>·</span>E</span>
-          <strong>精密仪器预约系统</strong>
-        </template>
+      </nav>
+      <div class="account inline">
+        <button
+          class="plain"
+          aria-label="个人资料"
+          title="个人资料"
+          :aria-current="page === 'profile' ? 'page' : undefined"
+          @click="go('profile')"
+        >
+          <span class="avatar">{{ user.name.slice(0, 1) }}</span><span class="identity"
+            >{{ user.name }}<small>{{ user.admin ? '系统管理员' : user.department }}</small></span
+          >
+        </button>
+        <button aria-label="退出登录" class="plain square" title="退出登录" @click="logout">
+          <LogOut />
+        </button>
       </div>
-      <template v-if="user">
-        <nav>
-          <button
-            v-for="(label, key) in nav"
-            :key="key"
-            :aria-current="
-              page === key || (page === 'device' && key === 'board') ? 'page' : undefined
-            "
-            class="plain"
-            @click="go(key)"
-          >
-            {{ label }}
-          </button>
-        </nav>
-        <div class="account inline">
-          <button
-            class="plain"
-            aria-label="个人资料"
-            title="个人资料"
-            :aria-current="page === 'profile' ? 'page' : undefined"
-            @click="go('profile')"
-          >
-            <UserRound /><span>{{ user.name }}</span>
-          </button>
-          <button aria-label="退出登录" class="plain" title="退出登录" @click="logout">
-            <LogOut />
-          </button>
-        </div>
-      </template>
-      <span v-else class="inline opening"><Clock3 />开放时间 08:00 – 22:00</span>
     </div>
   </header>
-  <main class="wrap" :aria-busy="busy" tabindex="-1" ref="main">
+  <main :class="{ wrap: user }" :aria-busy="busy" tabindex="-1" ref="main">
     <div
       v-if="error && !modal && page !== 'device' && (user || !board)"
       class="error between"
@@ -323,7 +327,7 @@ function submit() {
       />
     </template>
   </main>
-  <footer class="wrap between">
+  <footer v-if="user" class="wrap between">
     <strong>WALL·E</strong><span>精密仪器预约系统 · 北京时间 08:00 – 22:00</span>
   </footer>
   <dialog
