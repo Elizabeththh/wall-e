@@ -997,6 +997,11 @@ button.picked {
 .ledger article:hover {
   background: #fbfcfe;
 }
+.ledger article[id]:focus {
+  background: #fff9ea;
+  outline: 2px solid #e8a424;
+  outline-offset: -2px;
+}
 .ledger article:last-child {
   border-radius: 0 0 16px 16px;
 }

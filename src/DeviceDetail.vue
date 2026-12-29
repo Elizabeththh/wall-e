@@ -3,7 +3,16 @@ import { computed, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, CalendarSearch, Info, Minus, Check, X, Wrench } from '@lucide/vue'
 import WeekPicker from './WeekPicker.vue'
 import TimeFields from './TimeFields.vue'
-import { api, bookingIssue, states, time, hours, availability, formatUnits } from './common'
+import {
+  api,
+  bookingIssue,
+  states,
+  time,
+  hours,
+  availability,
+  moveHour,
+  formatUnits,
+} from './common'
 
 const props = defineProps({
   board: Object,
@@ -90,7 +99,16 @@ const unitRows = computed(() => {
             : taken
               ? `${unit} 号机 ${time(h)} 已被占用`
               : `${unit} 号机 ${time(h)} 空闲可预约`
-      return { h, past, mine, taken, maintenance: slot?.maintenance, free: !past && !slot, label }
+      return {
+        h,
+        past,
+        mine,
+        bookingId: slot?.booking_id,
+        taken,
+        maintenance: slot?.maintenance,
+        free: !past && !slot,
+        label,
+      }
     })
     return { unit, freeCount, cells }
   })
@@ -119,7 +137,7 @@ const reason = computed(() =>
 function pickCell(cell) {
   if (cell.past) return
   if (cell.mine) {
-    emit('records')
+    emit('records', cell.bookingId)
     return
   }
   if (props.board.user.admin) return
@@ -195,7 +213,7 @@ function submitBooking() {
           <span>{{ row.unit }} 号机</span>
           <small>空闲 {{ row.freeCount }}h</small>
         </div>
-        <div class="rail" role="group" :aria-label="row.unit + ' 号机排期'">
+        <div class="rail" @keydown="moveHour" role="group" :aria-label="row.unit + ' 号机排期'">
           <button
             v-for="c in row.cells"
             :key="c.h"
@@ -208,6 +226,7 @@ function submitBooking() {
               picked: !board.user.admin && !c.past && !c.mine && c.h >= start && c.h < end,
             }"
             :disabled="c.past || board.user.admin"
+            :tabindex="c.h === row.cells.find((item) => !item.past)?.h ? 0 : -1"
             :title="c.label"
             :aria-label="c.label"
             @click="pickCell(c)"

@@ -72,6 +72,7 @@ export function availability(board, device, start, end) {
     freeUnits,
     maintenance: slots.filter((s) => s.maintenance).length,
     mine: slots.some((s) => s.mine),
+    bookingId: slots.find((s) => s.mine)?.booking_id,
     past: board.today === board.day && start <= board.hour,
   }
 }
@@ -90,4 +91,12 @@ export function bookingIssue(board, device, available, start, end, quantity) {
   if (available.free >= quantity && device.remaining != null && cost > device.remaining)
     return `本次需要 ${cost} 机时，本院当天仅剩 ${device.remaining} 机时。请减少台数、缩短时间或改约其他日期。`
   return ''
+}
+
+export function moveHour(event) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (!step) return
+  event.preventDefault()
+  const items = [...event.currentTarget.querySelectorAll('button:enabled')]
+  items[items.indexOf(event.target) + step]?.focus()
 }

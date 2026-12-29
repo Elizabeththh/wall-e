@@ -369,7 +369,12 @@ function unitBadge(r) {
       <button v-if="search || department || status" @click="clearFilters">清除筛选</button>
     </div>
 
-    <article v-for="r in filtered" :key="r.id">
+    <article
+      v-for="r in filtered"
+      :key="r.id"
+      :id="page === 'bookings' && !cases ? 'booking-' + r.id : undefined"
+      tabindex="-1"
+    >
       <template v-if="page === 'users'">
         <div class="time-anchor">
           <strong>{{ r.level ? 'L' + r.level + ' 操作证' : '暂无通用证' }}</strong>

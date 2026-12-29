@@ -18,7 +18,7 @@ import {
   RotateCcw,
 } from '@lucide/vue'
 import WeekPicker from './WeekPicker.vue'
-import { states, time, hours, availability } from './common'
+import { states, time, hours, availability, moveHour } from './common'
 const icons = {
   显微成像: Microscope,
   色谱分析: TestTubes,
@@ -35,13 +35,6 @@ function reset() {
   search.value = ''
   category.value = ''
   qualified.value = false
-}
-function moveHour(event) {
-  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-  if (!step) return
-  event.preventDefault()
-  const items = [...event.currentTarget.querySelectorAll('button:enabled')]
-  items[items.indexOf(event.target) + step]?.focus()
 }
 function describe(e, h) {
   const stats = availability(props.board, e, h, h + 1)
@@ -156,7 +149,11 @@ const devices = computed(() =>
           :title="c.label"
           :aria-label="c.label"
           @click="
-            board.user.admin ? emit('detail', e) : c.mine ? emit('records') : emit('select', e, c.h)
+            board.user.admin
+              ? emit('detail', e)
+              : c.mine
+                ? emit('records', c.bookingId)
+                : emit('select', e, c.h)
           "
         >
           <span class="mobile-time">{{ time(c.h) }}</span>

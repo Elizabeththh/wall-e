@@ -163,7 +163,15 @@ function go(to) {
   records.value = null
   window.scrollTo(0, 0)
   main.value.focus({ preventScroll: true })
-  run(() => refresh())
+  return run(() => refresh())
+}
+async function showBooking(id) {
+  if (busy.value) return
+  await go('bookings')
+  await nextTick()
+  const row = document.getElementById('booking-' + id)
+  row?.scrollIntoView({ block: 'center' })
+  row?.focus({ preventScroll: true })
 }
 let previousFocus, previousScroll
 async function backToBoard() {
@@ -296,16 +304,17 @@ function submit() {
     <div v-if="busy" role="status" class="loading">加载中…</div>
     <Login v-if="board && !user" :busy="busy" :error="error" @login="login" />
     <template v-if="user">
-      <KeepAlive
-        ><Board
+      <KeepAlive>
+        <Board
           v-if="page === 'board'"
           :board="board"
           @select="select"
           @detail="openDetail"
           @date="(day) => run(() => refresh(day))"
-          @records="go('bookings')"
-        /> </KeepAlive
-      ><DeviceDetail
+          @records="showBooking"
+        />
+      </KeepAlive>
+      <DeviceDetail
         v-if="page === 'device' && activeDevice"
         :board="board"
         :device="activeDevice"
@@ -314,7 +323,7 @@ function submit() {
         @back="backToBoard"
         @date="(day) => run(() => refresh(day))"
         @book="submitFromDetail"
-        @records="go('bookings')"
+        @records="showBooking"
         @profile="go('profile')"
       />
       <Records
