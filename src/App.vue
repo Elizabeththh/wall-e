@@ -32,6 +32,11 @@ const modal = ref(''),
   form = ref({}),
   dialog = ref(),
   main = ref()
+const destructive = computed(
+  () =>
+    ['取消预约', '退出候补', '登记违规', '撤销违规', '撤销维护'].includes(modal.value) ||
+    form.value.values?.decision === 'rejected',
+)
 const navIcons = {
   board: CalendarDays,
   bookings: CalendarCheck2,
@@ -249,7 +254,7 @@ function submit() {
       <button type="button" class="brand-btn" aria-label="返回仪器预约首页" @click="go('board')">
         <Brand />
       </button>
-      <nav>
+      <nav :class="{ admin: user.admin }" aria-label="主导航">
         <button
           v-for="(label, key) in nav"
           :key="key"
@@ -406,7 +411,12 @@ function submit() {
       </template>
       <template v-else>
         <ActionFields :type="modal" :form="form" :board="board" :departments="board.departments" />
-        <button class="primary" :disabled="busy">{{ busy ? '提交中…' : '确认提交' }}</button>
+        <div class="dialog-actions">
+          <button type="button" :disabled="busy" @click="close">返回</button>
+          <button :class="destructive ? 'danger' : 'primary'" :disabled="busy">
+            {{ busy ? '提交中…' : '确认提交' }}
+          </button>
+        </div>
       </template>
       <div v-if="error" class="error" role="alert">{{ error }}</div>
     </form>

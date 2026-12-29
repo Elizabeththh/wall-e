@@ -1,7 +1,33 @@
 <script setup>
 import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
-import { Search, Plus, ShieldCheck, RefreshCw } from '@lucide/vue'
+import {
+  Search,
+  Plus,
+  ShieldCheck,
+  RefreshCw,
+  Clock3,
+  CalendarCheck2,
+  CircleCheck,
+  TriangleAlert,
+  Users,
+  Building2,
+  UserCog,
+  BadgeCheck,
+  ClipboardList,
+  FileClock,
+  CircleX,
+  Microscope,
+  Layers,
+  Wrench,
+  CalendarDays,
+  RotateCcw,
+  PencilLine,
+  Timer,
+  ListChecks,
+  ShieldAlert,
+  SearchX,
+} from '@lucide/vue'
 import { shift, range, stamp, states, weekday, formatUnits } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
 const emit = defineEmits(['open', 'refresh', 'detail'])
@@ -25,12 +51,31 @@ const list = computed(() =>
 const filtered = computed(() =>
   list.value.filter(
     (x) =>
-      (!status.value || x.status === status.value || x.attendance === status.value) &&
+      (!status.value ||
+        (props.page === 'applications'
+          ? (x.decision || 'pending') === status.value
+          : props.page === 'equipment'
+            ? x.state === status.value
+            : x.status === status.value || x.attendance === status.value)) &&
       (!department.value ||
         (props.page === 'equipment'
           ? x.departments.includes(department.value)
           : x.department === department.value)) &&
-      [x.name, x.department, x.owner, x.account, x.device, x.day, x.model, x.room, x.id]
+      [
+        x.name,
+        x.department,
+        x.owner,
+        x.account,
+        x.device,
+        x.day,
+        x.model,
+        x.room,
+        x.id,
+        x.scope_name,
+        x.proof,
+        x.reason,
+        x.booking_id,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(search.value.trim().toLowerCase()),
@@ -46,6 +91,12 @@ const scopes = computed(() =>
 )
 const pending = computed(() => !scopes.value.length)
 
+const icons = {
+  bookings: [CalendarDays, Clock3, CalendarCheck2, TriangleAlert],
+  equipment: [Microscope, Layers, CircleCheck, Wrench],
+  users: [Users, ShieldCheck, Building2, UserCog],
+  applications: [FileClock, BadgeCheck, CircleX, ClipboardList],
+}
 const kpis = computed(() => {
   if (props.page === 'bookings') {
     const b = props.records.bookings || []
@@ -181,7 +232,8 @@ function unitBadge(r) {
   </div>
 
   <section v-if="kpis.length" class="kpi-strip" aria-label="数据概览">
-    <div v-for="k in kpis" :key="k.label" class="kpi-card" :class="k.tone">
+    <div v-for="(k, i) in kpis" :key="k.label" class="kpi-card" :class="k.tone">
+      <div class="metric-icon"><component :is="icons[page][i]" /></div>
       <span>{{ k.label }}</span>
       <strong>{{ k.value }}</strong>
     </div>
@@ -220,9 +272,9 @@ function unitBadge(r) {
 
   <section class="panel ledger">
     <div class="between legend">
-      <div class="inline" v-if="page === 'bookings'">
-        <button :class="{ primary: !cases }" @click="cases && toggle()">预约记录</button>
-        <button :class="{ primary: cases }" @click="!cases && toggle()">违规记录</button>
+      <div class="inline tabs" v-if="page === 'bookings'">
+        <button :aria-pressed="!cases" @click="cases && toggle()"><ListChecks />预约记录</button>
+        <button :aria-pressed="cases" @click="!cases && toggle()"><ShieldAlert />违规记录</button>
       </div>
       <h2 v-else>
         {{
@@ -255,7 +307,13 @@ function unitBadge(r) {
             aria-label="搜索记录"
             v-model="search"
             type="search"
-            :placeholder="page === 'equipment' ? '搜索仪器、型号或房间' : '搜索仪器、姓名或编号'"
+            :placeholder="
+              {
+                equipment: '搜索仪器、型号或房间',
+                users: '搜索姓名、账号或院系',
+                applications: '搜索姓名、账号或培训凭证',
+              }[page] || (cases ? '搜索仪器、姓名或违规原因' : '搜索仪器、姓名或编号')
+            "
         /></label>
         <select v-if="page === 'bookings' && !cases" aria-label="筛选状态" v-model="status">
           <option value="">全部状态</option>
@@ -278,11 +336,35 @@ function unitBadge(r) {
             {{ states[s] }}
           </option>
         </select>
-        <button class="square" aria-label="刷新" @click="emit('refresh')"><RefreshCw /></button>
+        <select v-if="page === 'applications'" aria-label="审核状态" v-model="status">
+          <option value="">全部状态</option>
+          <option value="pending">待审核</option>
+          <option value="approved">已通过</option>
+          <option value="rejected">未通过</option>
+        </select>
+        <select v-if="page === 'equipment'" aria-label="开放状态" v-model="status">
+          <option value="">全部状态</option>
+          <option v-for="state in ['online', 'maintenance', 'offline']" :key="state" :value="state">
+            {{ states[state] }}
+          </option>
+        </select>
+        <button
+          v-if="filtered.length && (search || status || department)"
+          class="square"
+          title="清除筛选"
+          aria-label="清除筛选"
+          @click="clearFilters"
+        >
+          <RotateCcw />
+        </button>
+        <button class="square" title="刷新" aria-label="刷新" @click="emit('refresh')">
+          <RefreshCw />
+        </button>
       </div>
     </div>
 
     <div class="empty" v-if="!filtered.length">
+      <SearchX />
       {{ page === 'profile' && !list.length ? '还没有提交过资质申请记录。' : '暂无匹配的记录' }}
       <button v-if="search || department || status" @click="clearFilters">清除筛选</button>
     </div>
@@ -383,7 +465,7 @@ function unitBadge(r) {
             class="primary"
             @click="action('预约签到', r)"
           >
-            签到
+            <CalendarCheck2 />签到
           </button>
           <span class="badge" :class="r.status">{{ states[r.status] }}</span>
           <button
@@ -458,7 +540,7 @@ function unitBadge(r) {
           <details class="capacity">
             <summary>机时统计与维护计划</summary>
             <button v-if="r.departments.length" @click="action('设置机时配额', r)">
-              设置机时配额
+              <Timer />设置机时配额
             </button>
             <p
               v-for="q in records.quotas.filter((x) => x.equipment_id === r.id)"
@@ -466,7 +548,9 @@ function unitBadge(r) {
             >
               {{ q.day }} · {{ q.name }} · 已用 {{ q.used }} / {{ q.hour_limit ?? '不限' }} 机时
             </p>
-            <button v-if="r.state === 'online'" @click="action('安排维护', r)">安排维护</button>
+            <button v-if="r.state === 'online'" @click="action('安排维护', r)">
+              <Wrench />安排维护
+            </button>
             <div
               class="record-head"
               v-for="w in records.windows.filter((x) => x.equipment_id === r.id)"
@@ -499,7 +583,7 @@ function unitBadge(r) {
         </div>
         <div class="record-side">
           <span class="badge" :class="r.state">{{ states[r.state] }}</span>
-          <button @click="action('编辑仪器', r)">编辑与授权</button>
+          <button @click="action('编辑仪器', r)"><PencilLine />编辑与授权</button>
         </div>
       </template>
     </article>

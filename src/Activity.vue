@@ -1,4 +1,5 @@
 <script setup>
+import { ChartColumn, CalendarRange, History, RefreshCw } from '@lucide/vue'
 import { stamp, states } from './common'
 defineProps({ departments: Array, events: Array, monthly: Array })
 defineEmits(['refresh-month'])
@@ -27,7 +28,7 @@ function describe(data) {
 <template>
   <section class="panel activity capacity">
     <details>
-      <summary>院系预约与签到 · 近 30 天</summary>
+      <summary><ChartColumn />院系预约与签到 · 近 30 天</summary>
       <p>按用户当前院系统计已开始的正式预约。签到率只计算已签到与超时未签到的预约。</p>
       <table>
         <thead>
@@ -53,13 +54,13 @@ function describe(data) {
       </table>
     </details>
     <details>
-      <summary>院系机时月报 · 近 12 个月</summary>
+      <summary><CalendarRange />院系机时月报 · 近 12 个月</summary>
       <p>按申请时院系统计截至昨日的正式预约机时，计算同月同院系内各仪器组的排名和占比。</p>
       <p v-if="monthly.length">
         统计至 {{ monthly[0].through_day }} · 刷新于 {{ stamp(monthly[0].refreshed_at) }}
       </p>
       <p v-else>暂无已汇总的历史记录。</p>
-      <button @click="$emit('refresh-month')">刷新月报</button>
+      <button @click="$emit('refresh-month')"><RefreshCw />刷新月报</button>
       <table v-if="monthly.length">
         <thead>
           <tr>
@@ -82,7 +83,7 @@ function describe(data) {
       </table>
     </details>
     <details>
-      <summary>操作审计 · 最近 50 条</summary>
+      <summary><History />操作审计 · 最近 50 条</summary>
       <p v-if="!events.length">暂无操作记录</p>
       <details v-for="e in events" :key="e.id">
         <summary>
