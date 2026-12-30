@@ -368,17 +368,12 @@ nav button.plain {
   color: var(--ink-muted);
   font-size: 15px;
 }
-.week button[aria-pressed='true'],
-.week button[aria-pressed='true']:enabled:hover,
 nav button.plain[aria-current],
 nav button.plain[aria-current]:hover,
 .account button[aria-current] {
   color: var(--on-accent);
   background: var(--brand-accent);
   border-color: transparent;
-}
-.week button[aria-pressed='true'] strong {
-  color: inherit;
 }
 .account {
   margin-left: auto;
@@ -521,21 +516,11 @@ footer {
 }
 .calendar,
 .machine-section {
-  padding: 0 24px;
+  --calendar-pad: 24px;
+  padding: 0 var(--calendar-pad);
 }
 .date-row {
-  padding: 20px 0 16px;
-}
-.date-row h2 svg {
-  width: 20px;
-  height: 20px;
-}
-.today {
-  min-height: 28px;
-  font-size: 12px;
-  border-radius: 7px;
-  padding: 4px 10px;
-  color: var(--ink-muted);
+  padding: 17px 0;
 }
 .keys {
   font-size: 13px;
@@ -555,41 +540,13 @@ footer {
   background: #72d4b5;
 }
 .keys .full-key:before {
-  background: #cacbc6;
+  background: repeating-linear-gradient(125deg, var(--line) 0 2px, var(--ink-subtle) 2px 3px);
 }
 .keys .mine-key:before {
   background: var(--brand-accent);
 }
 .keys .service-key:before {
   background: #f5b29d;
-}
-.week {
-  display: grid;
-  grid-template-columns: 36px repeat(7, 1fr) 36px;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-.week button {
-  border: 1px solid transparent;
-  background: var(--surface);
-  gap: 9px;
-  min-height: 55px;
-  padding: 6px;
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.week button.plain {
-  background: none;
-  border: var(--rule);
-}
-.week button:enabled:hover {
-  background: var(--amber-soft);
-  border-color: var(--amber-border);
-}
-.week strong {
-  font-size: 16px;
-  color: var(--ink);
-  font-weight: 650;
 }
 .gridrow {
   display: grid;
@@ -686,12 +643,18 @@ button.cell {
     background: #e0f1e8;
     border-color: #cce6da;
   }
+  .calendar .full:not(.mine, .past, .service):not(:hover) {
+    background-image: repeating-linear-gradient(125deg, transparent 0 5px, #88888818 5px 6px);
+    border-color: transparent;
+  }
+  .mine:has(+ .mine),
   .available:has(+ .available) {
     margin-right: 0;
     border-right: 0;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
   }
+  .mine + .mine,
   .available + .available {
     margin-left: 0;
     border-left-color: #fff9;
@@ -1389,11 +1352,8 @@ fieldset,
 @media (max-width: 1100px) {
   .calendar,
   .machine-section {
-    padding: 0 15px;
-  }
-  .week button {
-    flex-direction: column;
-    gap: 2px;
+    --calendar-pad: 15px;
+    padding: 0 var(--calendar-pad);
   }
   .rail {
     font-size: 11px;
@@ -1420,17 +1380,6 @@ fieldset,
   .machine-section .gridrow {
     grid-template-columns: 1fr;
     gap: 12px;
-  }
-  .week {
-    margin-bottom: 0;
-    gap: 5px;
-    grid-template-columns: 28px repeat(7, 1fr) 28px;
-  }
-  .week button {
-    padding: 5px 0;
-  }
-  .week strong {
-    font-size: 14px;
   }
   .rail {
     gap: 5px;
@@ -1493,24 +1442,10 @@ fieldset,
   .date-row {
     padding: 16px 0 12px;
   }
-  .week {
-    grid-template-columns: 24px repeat(7, 1fr) 24px;
-    gap: 3px;
-  }
-  .week button {
-    font-size: 11px;
-    min-height: 48px;
-    border-radius: 7px;
-  }
-  .week strong {
-    font-size: 11px;
-  }
-  .week button.plain {
-    border: 0;
-  }
   .calendar,
   .machine-section {
-    padding: 0 12px;
+    --calendar-pad: 12px;
+    padding: 0 var(--calendar-pad);
   }
   button.device {
     padding: 0;
@@ -1543,11 +1478,6 @@ fieldset,
   }
 }
 @media (max-width: 370px) {
-  .week {
-    grid-template-columns: 18px repeat(7, 1fr) 18px;
-    gap: 2px;
-  }
-  .week strong,
   .mobile-time {
     font-size: 10px;
   }

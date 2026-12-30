@@ -93,7 +93,7 @@ export function bookingIssue(board, device, available, start, end, quantity) {
   return ''
 }
 
-export function moveHour(event) {
+export function moveFocus(event) {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
   if (!step) return
   event.preventDefault()

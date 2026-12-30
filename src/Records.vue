@@ -422,8 +422,9 @@ function unitBadge(r) {
             :title="r.day"
             :aria-label="r.day + weekday(r.day)"
           >
-            <span>{{ Number(r.day.slice(5, 7)) }} 月 · {{ weekday(r.day) }}</span>
             <strong>{{ r.day.slice(8) }}</strong>
+            <span>{{ Number(r.day.slice(5, 7)) }} 月</span>
+            <span>{{ weekday(r.day) }}</span>
           </time>
           <div class="slot">
             <strong>{{ range(r) }}</strong>
@@ -631,7 +632,7 @@ function unitBadge(r) {
 .stub {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   align-self: stretch;
   position: relative;
   border-right: 1px dashed var(--rule-strong);
@@ -657,29 +658,23 @@ function unitBadge(r) {
   border-bottom: none;
 }
 .date-leaf {
-  width: 68px;
-  flex: none;
-  text-align: center;
-  border-radius: 11px;
-  background: var(--bg);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 3px 5px #15151509;
-  overflow: hidden;
-}
-.date-leaf span {
-  display: block;
-  font-size: 11px;
-  font-weight: 650;
-  background: var(--brand-accent);
-  color: var(--on-accent);
-  padding: 4px 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 7px;
+  line-height: 1.25;
 }
 .date-leaf strong {
-  display: block;
-  font-size: 28px;
-  letter-spacing: -0.04em;
-  line-height: 1.55;
+  grid-row: span 2;
+  font-size: 36px;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  min-width: 44px;
+}
+.date-leaf span {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ink-muted);
 }
 .slot {
   width: 126px;
@@ -711,14 +706,6 @@ function unitBadge(r) {
 }
 .stub:is(.completed, .cancelled, .invalid, .expired) .reserved {
   background: var(--ink-muted);
-}
-.stub.completed .date-leaf span {
-  background: var(--inverse);
-  color: #fff;
-}
-.stub:is(.cancelled, .expired, .invalid) .date-leaf span {
-  background: var(--surface-muted);
-  color: var(--ink-muted);
 }
 .room,
 .attendance {
@@ -771,7 +758,7 @@ function unitBadge(r) {
 }
 @media (max-width: 1060px) {
   .tickets article {
-    grid-template-columns: 224px minmax(0, 1fr) auto;
+    grid-template-columns: 234px minmax(0, 1fr) auto;
     padding-inline: 16px;
     gap: 16px;
   }
@@ -819,12 +806,7 @@ function unitBadge(r) {
     flex: 1;
     gap: 5px;
   }
-  .date-leaf {
-    width: 65px;
-  }
-  .date-leaf strong {
-    font-size: 24px;
-  }
+
   .tickets .tabs {
     background: var(--line);
   }

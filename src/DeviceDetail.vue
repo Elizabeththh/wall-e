@@ -10,7 +10,7 @@ import {
   time,
   hours,
   availability,
-  moveHour,
+  moveFocus,
   formatUnits,
 } from './common'
 
@@ -213,7 +213,7 @@ function submitBooking() {
           <span>{{ row.unit }} 号机</span>
           <small>空闲 {{ row.freeCount }}h</small>
         </div>
-        <div class="rail" @keydown="moveHour" role="group" :aria-label="row.unit + ' 号机排期'">
+        <div class="rail" @keydown="moveFocus" role="group" :aria-label="row.unit + ' 号机排期'">
           <button
             v-for="c in row.cells"
             :key="c.h"

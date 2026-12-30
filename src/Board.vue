@@ -19,7 +19,7 @@ import {
   RotateCcw,
 } from '@lucide/vue'
 import WeekPicker from './WeekPicker.vue'
-import { states, time, hours, availability, moveHour } from './common'
+import { states, time, hours, availability, moveFocus } from './common'
 const icons = {
   显微成像: Microscope,
   色谱分析: TestTubes,
@@ -153,7 +153,7 @@ const devices = computed(() =>
       <div
         v-if="e.state === 'online'"
         class="rail"
-        @keydown="moveHour"
+        @keydown="moveFocus"
         role="group"
         :aria-label="e.name + '，左右键选择时段'"
       >
