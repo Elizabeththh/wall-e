@@ -1,9 +1,12 @@
 <script setup>
-import Avatar from './Avatar.vue'
+import ProfileCard from './ProfileCard.vue'
 import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
 import {
-  Camera,
+  Award,
+  FileText,
+  UserRound,
+  CalendarClock,
   Search,
   Plus,
   ShieldCheck,
@@ -211,18 +214,7 @@ function unitBadge(r) {
 </script>
 <template>
   <div class="between title">
-    <div class="inline">
-      <button
-        class="edit-avatar"
-        v-if="page === 'profile'"
-        aria-label="编辑头像"
-        title="编辑头像"
-        @click="emit('open', '编辑头像', { path: '/avatar', values: {} })"
-      >
-        <Avatar :user="board.user" /><Camera />
-      </button>
-      <h1>{{ title }}</h1>
-    </div>
+    <h1>{{ title }}</h1>
     <button v-if="page === 'users'" class="primary" @click="action('注册账号')">
       <Plus />注册账号
     </button>
@@ -259,29 +251,11 @@ function unitBadge(r) {
     :monthly="records.monthly"
     @refresh-month="emit('open', '刷新月报', { path: '/admin/monthly/refresh', values: {} })"
   />
-  <dl v-if="page === 'profile'" class="profile">
-    <div>
-      <dt>姓名</dt>
-      <dd>{{ board.user.name }}</dd>
-    </div>
-    <div>
-      <dt>账号</dt>
-      <dd>{{ board.user.account }}</dd>
-    </div>
-    <div>
-      <dt>所在院系</dt>
-      <dd>{{ board.user.department }}</dd>
-    </div>
-    <div class="profile-level">
-      <dt>通用资质</dt>
-      <dd>{{ board.user.level ? 'L' + board.user.level + ' 操作证' : '暂无有效操作证' }}</dd>
-      <div class="level-track" aria-hidden="true">
-        <span v-for="l in 3" :key="l" class="level-step" :class="{ active: board.user.level >= l }"
-          >L{{ l }}</span
-        >
-      </div>
-    </div>
-  </dl>
+  <ProfileCard
+    v-if="page === 'profile'"
+    :user="board.user"
+    @edit="emit('open', '编辑头像', { path: '/avatar', values: {} })"
+  />
 
   <section class="panel ledger">
     <div class="between legend">
@@ -386,6 +360,7 @@ function unitBadge(r) {
       v-for="r in filtered"
       :key="r.id"
       :id="page === 'bookings' && !cases ? 'booking-' + r.id : undefined"
+      :class="{ certificate: page === 'profile' || page === 'applications' }"
       tabindex="-1"
     >
       <template v-if="page === 'users'">
@@ -506,29 +481,32 @@ function unitBadge(r) {
       </template>
 
       <template v-else-if="page === 'applications' || page === 'profile'">
-        <div class="time-anchor">
-          <strong
-            >L{{ r.level }} 操作证{{
-              r.scope_name ? ' · ' + r.scope_name + ' #' + r.equipment_id : ''
-            }}</strong
-          >
-          <small>{{ stamp(r.submitted_at) }}</small>
-        </div>
+        <div class="ribbon" :class="r.decision"><Award />L{{ r.level }}</div>
         <div class="record-main">
           <div class="record-head">
-            <strong>{{ r.name }}</strong>
-            <span class="pill">{{ r.account }}</span>
-            <span v-if="r.expiry" class="pill units">有效期至 {{ r.expiry }}</span>
+            <strong
+              >{{
+                r.scope_name ? r.scope_name + ' #' + r.equipment_id + ' · 专项' : '通用'
+              }}操作证</strong
+            >
+            <span v-if="page === 'applications'" class="applicant"
+              >{{ r.name }} · {{ r.account }}</span
+            >
+            <span v-if="r.expiry" class="expiry"><CalendarClock />有效期至 {{ r.expiry }}</span>
           </div>
-          <div class="record-sub">培训凭证：{{ r.proof }}</div>
-          <small v-if="r.decision"
-            >审核人：{{ r.reviewer_name }}{{ r.feedback ? ' · ' + r.feedback : '' }}</small
-          >
+          <div class="record-meta">
+            <span><FileText />培训凭证：{{ r.proof }}</span>
+            <span v-if="r.decision"><UserRound />审核人：{{ r.reviewer_name }}</span>
+          </div>
+          <p v-if="r.feedback" class="feedback">{{ r.feedback }}</p>
         </div>
         <div class="record-side">
-          <span class="badge" :class="r.decision || 'waiting'">{{
-            states[r.decision] || '待审核'
-          }}</span>
+          <div class="decision">
+            <span class="badge" :class="r.decision || 'waiting'">{{
+              states[r.decision] || '待审核'
+            }}</span
+            ><small>申请于 {{ stamp(r.submitted_at) }}</small>
+          </div>
           <button
             v-if="page === 'applications' && admin && !r.decision"
             @click="action('审核申请', r)"
@@ -609,41 +587,92 @@ function unitBadge(r) {
 </template>
 
 <style scoped>
-.edit-avatar {
-  position: relative;
-  border-radius: 50%;
-  border: none;
-  padding: 0;
-  margin-right: 6px;
+.ledger article.certificate {
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 18px;
+  padding-block: 22px;
 }
-.edit-avatar .avatar {
-  width: 58px;
-  height: 58px;
-  font-size: 24px;
+.ribbon {
+  display: grid;
+  place-items: center;
+  padding: 8px 0 16px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%);
+  border-radius: 9px 9px 0 0;
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  font-size: 17px;
+  font-weight: 750;
 }
-.edit-avatar svg {
-  position: absolute;
-  bottom: -2px;
-  right: -3px;
-  width: 26px;
-  height: 26px;
-  background: var(--brand-accent);
-  color: var(--on-accent);
-  padding: 4px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
+.ribbon svg {
+  width: 25px;
+  height: 25px;
 }
-.edit-avatar:hover {
-  box-shadow: 0 0 0 3px var(--brand-accent);
+.ribbon.approved {
+  background: linear-gradient(140deg, #ffdf86, #ffb213);
+  color: #513001;
 }
-@media (max-width: 400px) {
-  .edit-avatar .avatar {
-    width: 44px;
-    height: 44px;
-    font-size: 18px;
+.ribbon.rejected {
+  color: var(--red-ink);
+  background: var(--red-soft);
+}
+.decision {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+.decision small {
+  font-size: 12px;
+}
+.expiry,
+.applicant,
+.record-meta,
+.record-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  min-width: 0;
+}
+.record-meta {
+  flex-wrap: wrap;
+  gap: 7px 24px;
+}
+.record-meta svg,
+.expiry svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-subtle);
+}
+.expiry {
+  margin-left: 6px;
+}
+.feedback {
+  border-left: 3px solid var(--amber-border);
+  padding-left: 10px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+@media (max-width: 880px) {
+  .ledger article.certificate {
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
   }
-  .edit-avatar {
-    margin-right: 0;
+  .certificate .record-side {
+    grid-column: 1/-1;
+  }
+  .decision {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .expiry {
+    margin: 0;
+  }
+  .ribbon {
+    font-size: 14px;
   }
 }
 </style>

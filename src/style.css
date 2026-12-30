@@ -513,7 +513,6 @@ footer {
 .detail-card,
 .booking-panel,
 .panel,
-.profile,
 .kpi-card {
   border: var(--rule);
   border-radius: 16px;
@@ -868,8 +867,7 @@ button.picked {
 }
 
 /* Overview & record lists */
-.kpi-strip,
-.profile {
+.kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
@@ -882,8 +880,7 @@ button.picked {
   align-items: center;
   gap: 6px;
 }
-.kpi-card span,
-.profile dt {
+.kpi-card span {
   color: var(--ink-muted);
   font-size: 14px;
 }
@@ -910,42 +907,6 @@ button.picked {
 .kpi-card.danger .metric-icon {
   color: var(--red-ink);
   background: var(--red-soft);
-}
-.profile {
-  gap: 24px;
-  align-items: center;
-  padding: 26px 30px;
-}
-.profile dd {
-  font-size: 18px;
-  font-weight: 650;
-  margin-top: 6px;
-  overflow-wrap: anywhere;
-}
-.profile-level {
-  border-radius: 12px;
-  background: var(--amber-soft);
-  padding: 16px;
-  margin: -10px;
-}
-.level-track {
-  display: flex;
-  gap: 5px;
-  margin-top: 12px;
-}
-.level-step {
-  flex: 1;
-  border-radius: 5px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px;
-  background: var(--bg);
-  color: var(--ink-subtle);
-}
-.level-step.active {
-  background: var(--brand-accent);
-  color: #292923;
 }
 .ledger .legend {
   padding: 18px 22px;
@@ -1587,8 +1548,7 @@ fieldset,
   }
 }
 @media (max-width: 880px) {
-  .kpi-strip,
-  .profile {
+  .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ledger .legend {
@@ -1625,13 +1585,6 @@ fieldset,
   .record-head strong {
     font-size: 15px;
   }
-  .profile {
-    padding: 19px;
-    gap: 20px;
-  }
-  .profile dd {
-    font-size: 16px;
-  }
 }
 @media (max-width: 640px) {
   .controls .search {
@@ -1658,8 +1611,7 @@ fieldset,
     flex-direction: column;
     align-items: flex-start;
   }
-  .kpi-card span,
-  .profile dt {
+  .kpi-card span {
     font-size: 13px;
   }
   .kpi-card strong {
@@ -1682,10 +1634,6 @@ fieldset,
   .tabs button {
     flex: 1;
     padding-inline: 6px;
-  }
-  .profile-level {
-    padding: 10px;
-    margin: -5px;
   }
   .activity.capacity {
     padding: 0 12px;
