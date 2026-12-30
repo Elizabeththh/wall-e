@@ -1,5 +1,6 @@
 import { slotsQuery } from './slots.js'
 import express from 'express'
+import sharp from 'sharp'
 import { z } from 'zod'
 import { randomBytes, createHash } from 'node:crypto'
 import { transaction } from './db.js'
@@ -40,6 +41,7 @@ export function createApp(pool) {
   const app = express()
   const api = express.Router()
   app.use('/api', api)
+  api.post('/avatar', express.json({ limit: '192kb' }))
   api.use(express.json({ limit: '16kb' }))
   api.use(async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -94,11 +96,13 @@ export function createApp(pool) {
     const user = req.user
     if (!user) return res.json({ ...clock, user: null, equipment: [], slots: [] })
     const {
-      rows: [{ day_level }],
-    } = await pool.query('SELECT certificate_level($1,NULL,$2::date) AS day_level', [
-      user.id,
-      clock.day,
-    ])
+      rows: [{ day_level, avatar }],
+    } = await pool.query(
+      `SELECT certificate_level($1,NULL,$2::date) AS day_level,
+       (SELECT revision FROM user_avatars WHERE user_id=$1) AS avatar`,
+      [user.id, clock.day],
+    )
+    user.avatar = avatar
     const { rows: equipment } = await pool.query(
       `SELECT e.*,remaining_hours(e.id,$4,$3::date) AS remaining, certificate_level($1,CASE WHEN e.specialized THEN e.id END,$3::date) AS day_level,
       CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
@@ -132,6 +136,37 @@ export function createApp(pool) {
       })
     req.write = (sql, args) => req.transact((client) => client.query(sql, args))
     next()
+  })
+  api.get('/avatar/:revision', async (req, res) => {
+    const { rows } = await pool.query(
+      'SELECT image FROM user_avatars WHERE user_id=$1 AND revision=$2',
+      [req.user.id, z.uuid().parse(req.params.revision)],
+    )
+    if (!rows.length) fail(404, '头像不存在')
+    res.type('image/jpeg').set('X-Content-Type-Options', 'nosniff').send(rows[0].image)
+  })
+  api.post('/avatar', async (req, res) => {
+    const { image } = z.strictObject({ image: z.base64().min(4).nullable() }).parse(req.body)
+    if (image === null) {
+      await req.write('DELETE FROM user_avatars WHERE user_id=$1', [req.user.id])
+      return res.json({ avatar: null })
+    }
+    const input = Buffer.from(image, 'base64')
+    if (!input.subarray(0, 3).equals(Buffer.from([255, 216, 255])))
+      fail(400, '请重新选择有效的头像')
+    const jpeg = await sharp(input, { limitInputPixels: 512 * 512, failOn: 'warning' })
+      .rotate()
+      .resize(256, 256)
+      .jpeg({ quality: 88 })
+      .toBuffer()
+      .catch(() => fail(400, '头像无法读取，请重新选择'))
+    const { rows } = await req.write(
+      `INSERT INTO user_avatars(user_id,image) VALUES($1,$2)
+      ON CONFLICT(user_id) DO UPDATE SET image=EXCLUDED.image,revision=DEFAULT,updated_at=DEFAULT
+      RETURNING revision`,
+      [req.user.id, jpeg],
+    )
+    res.json({ avatar: rows[0].revision })
   })
   api.get('/suggestions', async (req, res) => {
     const q = z

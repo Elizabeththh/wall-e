@@ -168,6 +168,35 @@ try {
   await click('个人资料')
   await wait('L2 操作证')
   await shoot('profile')
+  await click('编辑头像')
+  const picker = page.locator('input[type=file]')
+  await picker.setInputFiles({
+    name: 'bad.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('invalid'),
+  })
+  await wait('图片无法读取，请换一张图片')
+  await picker.setInputFiles('public/walle.webp')
+  await page.getByAltText('新头像预览').waitFor()
+  await shoot('avatar')
+  await submit('保存头像')
+  const portrait = page.locator('.account .avatar img')
+  await portrait.waitFor()
+  await portrait.evaluate((img) => img.decode())
+  await page.reload()
+  await portrait.waitFor()
+  assert.equal(
+    await portrait.evaluate(async (img) => {
+      await img.decode()
+      return img.naturalWidth
+    }),
+    256,
+  )
+  await click('个人资料')
+  await click('编辑头像')
+  await click('移除头像')
+  await submit('确认移除')
+  assert.equal(await portrait.count(), 0)
   await click('申请操作证')
   await field('培训凭证').fill('高级操作培训 A001')
   await submit()

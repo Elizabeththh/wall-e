@@ -1,7 +1,9 @@
 <script setup>
+import Avatar from './Avatar.vue'
 import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
 import {
+  Camera,
   Search,
   Plus,
   ShieldCheck,
@@ -209,7 +211,18 @@ function unitBadge(r) {
 </script>
 <template>
   <div class="between title">
-    <h1>{{ title }}</h1>
+    <div class="inline">
+      <button
+        class="edit-avatar"
+        v-if="page === 'profile'"
+        aria-label="编辑头像"
+        title="编辑头像"
+        @click="emit('open', '编辑头像', { path: '/avatar', values: {} })"
+      >
+        <Avatar :user="board.user" /><Camera />
+      </button>
+      <h1>{{ title }}</h1>
+    </div>
     <button v-if="page === 'users'" class="primary" @click="action('注册账号')">
       <Plus />注册账号
     </button>
@@ -594,3 +607,43 @@ function unitBadge(r) {
     </article>
   </section>
 </template>
+
+<style scoped>
+.edit-avatar {
+  position: relative;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  margin-right: 6px;
+}
+.edit-avatar .avatar {
+  width: 58px;
+  height: 58px;
+  font-size: 24px;
+}
+.edit-avatar svg {
+  position: absolute;
+  bottom: -2px;
+  right: -3px;
+  width: 26px;
+  height: 26px;
+  background: var(--brand-accent);
+  color: var(--on-accent);
+  padding: 4px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.edit-avatar:hover {
+  box-shadow: 0 0 0 3px var(--brand-accent);
+}
+@media (max-width: 400px) {
+  .edit-avatar .avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+  }
+  .edit-avatar {
+    margin-right: 0;
+  }
+}
+</style>

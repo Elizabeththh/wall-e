@@ -43,6 +43,7 @@ const migrations = [
   ['monthly_usage', 'monthly'],
   ['audit_archive', 'archive'],
   ['accounting_errors', 'accounting'],
+  ['user_avatars', 'avatars'],
 ]
 
 export async function initialize(pool) {

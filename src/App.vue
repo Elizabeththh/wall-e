@@ -13,6 +13,8 @@ import {
   BadgeCheck,
 } from '@lucide/vue'
 import ThemeToggle from './ThemeToggle.vue'
+import Avatar from './Avatar.vue'
+import AvatarEditor from './AvatarEditor.vue'
 import Brand from './Brand.vue'
 import Login from './Login.vue'
 import TimeFields from './TimeFields.vue'
@@ -36,6 +38,7 @@ const modal = ref(''),
 const destructive = computed(
   () =>
     ['取消预约', '退出候补', '登记违规', '撤销违规', '撤销维护'].includes(modal.value) ||
+    (modal.value === '编辑头像' && form.value.values.image === null) ||
     form.value.values?.decision === 'rejected',
 )
 const navIcons = {
@@ -241,6 +244,7 @@ function submitFromDetail(payload) {
 function submit() {
   run(async () => {
     const data = form.value
+    if (modal.value === '编辑头像' && data.values.image === undefined) return
     if (data.path) {
       await api(data.path, data.values)
       say(modal.value + '成功')
@@ -285,7 +289,7 @@ function submit() {
           :aria-current="page === 'profile' ? 'page' : undefined"
           @click="go('profile')"
         >
-          <span class="avatar">{{ user.name.slice(0, 1) }}</span><span class="identity"
+          <Avatar :user="user" /><span class="identity"
             >{{ user.name }}<small>{{ user.admin ? '系统管理员' : user.department }}</small></span
           >
         </button>
@@ -421,11 +425,29 @@ function submit() {
         </button>
       </template>
       <template v-else>
-        <ActionFields :type="modal" :form="form" :board="board" :departments="board.departments" />
+        <AvatarEditor v-if="modal === '编辑头像'" :form="form" :user="user" :busy="busy" />
+        <ActionFields
+          v-else
+          :type="modal"
+          :form="form"
+          :board="board"
+          :departments="board.departments"
+        />
         <div class="dialog-actions">
           <button type="button" :disabled="busy" @click="close">返回</button>
-          <button :class="destructive ? 'danger' : 'primary'" :disabled="busy">
-            {{ busy ? '提交中…' : '确认提交' }}
+          <button
+            :class="destructive ? 'danger' : 'primary'"
+            :disabled="busy || (modal === '编辑头像' && form.values.image === undefined)"
+          >
+            {{
+              busy
+                ? '提交中…'
+                : modal === '编辑头像'
+                  ? destructive
+                    ? '确认移除'
+                    : '保存头像'
+                  : '确认提交'
+            }}
           </button>
         </div>
       </template>

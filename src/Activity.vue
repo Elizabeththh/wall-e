@@ -6,6 +6,7 @@ defineEmits(['refresh-month'])
 const names = {
   quota_days: '机时配额',
   users: '账号',
+  user_avatars: '用户头像',
   bookings: '预约',
   applications: '资质',
   equipment: '仪器',

@@ -451,3 +451,44 @@ test('管理员按组按日设置院系配额，竞争只扣一次，取消与�
   assert.equal(await remaining(), null)
   assert.deepEqual(await query('SELECT * FROM quota_errors'), [])
 })
+
+test('头像按会话隔离，覆盖写入、审计脱敏与删除', async () => {
+  const { default: sharp } = await import('sharp')
+  const image = (
+    await sharp({ create: { width: 256, height: 256, channels: 3, background: '#ffc134' } })
+      .jpeg()
+      .toBuffer()
+  ).toString('base64')
+  const read = (account, revision) =>
+    fetch('http://127.0.0.1:' + server.address().port + '/api/avatar/' + revision, {
+      headers: { cookie: cookies[account] || '' },
+    })
+  await request(null, '/avatar', { image }, 401)
+  await request('student', '/avatar', { image, user_id: 2 }, 400)
+  await request('student', '/avatar', { image: '/9j/AA==' }, 400)
+  await request('student', '/avatar', { image: 'A'.repeat(200000) }, 413)
+  const first = await request('student', '/avatar', { image })
+  const { avatar } = await request('student', '/avatar', { image })
+  assert.notEqual(first.avatar, avatar)
+  assert.equal((await read('student', first.avatar)).status, 404)
+  assert.equal((await read('admin', avatar)).status, 404)
+  const response = await read('student', avatar)
+  assert.equal(response.headers.get('content-type'), 'image/jpeg')
+  assert.equal((await sharp(await response.arrayBuffer()).metadata()).width, 256)
+  assert.equal((await request('student', '/board')).user.avatar, avatar)
+  assert.equal(await initialize(pool), false)
+  await request('student', '/avatar', { image: null })
+  assert.equal((await read('student', avatar)).status, 404)
+  const audit = await query(
+    "SELECT operation,actor_id,after_data FROM audit_log WHERE entity='user_avatars' ORDER BY id",
+  )
+  assert.deepEqual(
+    audit.map((r) => r.operation),
+    ['INSERT', 'UPDATE', 'DELETE'],
+  )
+  assert.ok(audit.every((r) => r.actor_id === 1))
+  assert.deepEqual(Object.keys(audit[0].after_data), ['bytes'])
+  await assert.rejects(query("INSERT INTO user_avatars(user_id,image) VALUES(1,'invalid')"), {
+    code: '23514',
+  })
+})
