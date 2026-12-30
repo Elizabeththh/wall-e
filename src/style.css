@@ -1747,3 +1747,7 @@ fieldset,
 [data-theme='dark'] dialog::backdrop {
   background: #050711a8;
 }
+.account button[aria-current] .identity,
+.account button[aria-current] small {
+  color: var(--on-accent);
+}

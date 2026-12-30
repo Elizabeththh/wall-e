@@ -93,6 +93,7 @@ defineEmits(['edit'])
   fill: none;
   stroke: #ffd36e;
   stroke-width: 0.85;
+  mask-image: linear-gradient(105deg, transparent 30%, black 65%, #0005);
   opacity: 0.56;
   z-index: -1;
 }
