@@ -17,6 +17,7 @@ import {
   Info,
   SearchX,
   RotateCcw,
+  Clock3,
 } from '@lucide/vue'
 import WeekPicker from './WeekPicker.vue'
 import { states, time, hours, availability, moveFocus } from './common'
@@ -43,13 +44,15 @@ function describe(e, h) {
   const stats = availability(props.board, e, h, h + 1)
   const label = stats.past
     ? '已过时'
-    : stats.mine
-      ? '我的预约'
-      : stats.free
-        ? '空闲'
-        : props.board.user.admin
-          ? '已占用'
-          : '已满，可候补'
+    : stats.waiting
+      ? '我的候补'
+      : stats.mine
+        ? '我的预约'
+        : stats.free
+          ? '空闲'
+          : props.board.user.admin
+            ? '已占用'
+            : '已满，可候补'
   return {
     ...stats,
     h,
@@ -181,7 +184,7 @@ const devices = computed(() =>
           "
         >
           <span class="mobile-time">{{ time(c.h) }}</span>
-          <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
+          <X v-if="c.past" /><Clock3 v-else-if="c.waiting" /><Check v-else-if="c.mine" /><Wrench
             v-else-if="c.maintenance && !c.free"
           /><Minus v-else-if="!c.free" />
         </button>

@@ -245,6 +245,15 @@ function toggleFavorite(device) {
     say(favorite ? '已加入常用仪器' : '已移出常用仪器')
   })
 }
+function loadPlanDay(day, apply) {
+  run(async () => {
+    await refresh(day)
+    await nextTick()
+    if (page.value !== 'device') return
+    if (board.value.day !== day) throw new Error('日期已超出预约窗口，请重新选择')
+    apply()
+  })
+}
 function submitFromDetail(payload) {
   run(async () => {
     await createBooking(payload)
@@ -257,7 +266,12 @@ function submit() {
     if (modal.value === '编辑头像' && data.values.image === undefined) return
     if (data.path) {
       try {
-        await api(data.path, data.values)
+        const result = await api(data.path, data.values)
+        say(
+          data.values.expectedState === 'confirmed'
+            ? `预约已取消，本次有 ${result.promoted} 笔候补转正`
+            : modal.value + '成功',
+        )
       } catch (err) {
         if (data.values.expectedState && err.status === 409) {
           close()
@@ -265,7 +279,6 @@ function submit() {
         }
         throw err
       }
-      say(modal.value + '成功')
     } else {
       if (reason.value) return
       await createBooking({
@@ -348,6 +361,7 @@ function submit() {
         @back="backToBoard"
         @date="(day) => run(() => refresh(day))"
         @book="submitFromDetail"
+        @plan="loadPlanDay"
         @records="showBooking"
         @profile="go('profile')"
       />

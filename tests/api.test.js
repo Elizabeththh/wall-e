@@ -60,6 +60,35 @@ test('匿名不可查日程，禁止读取个人数据或越权操作', async ()
   await request('student', '/admin/equipment', {}, 403)
   assert.ok((await request('student', '/records')).bookings.every((b) => b.account === 'student'))
 })
+test('跨日查询拒绝越权和非法条件，排除本人候补且不泄露他人预约号', async () => {
+  const plan = '/planner?equipment=2&duration=2&quantity=1'
+  await request(null, plan, null, 401)
+  await request('admin', plan, null, 403)
+  await request('new', plan.replace('equipment=2', 'equipment=3'), null, 409)
+  await request('student', plan.replace('quantity=1', 'quantity=2'), null, 409)
+  for (const duration of [0, 15, 1.5])
+    await request('student', plan.replace('duration=2', 'duration=' + duration), null, 400)
+  await request('student', plan + '&user=3', null, 400)
+  const rows = await request('zhou', plan)
+  assert.equal(rows.length, 182)
+  const board = await request('zhou', '/board')
+  const own = board.waiting.find((b) => b.equipment_id === 2 && b.start === 12)
+  assert.ok(own.booking_id)
+  assert.ok(board.slots.every((s) => s.mine || !s.booking_id))
+  const common = rows.find((r) => r.day === board.day && r.start_hour === 12)
+  assert.deepEqual(common, { day: board.day, start_hour: 12, available: 0, status: 'mine' })
+  assert.deepEqual((await request('student', '/board')).waiting, [])
+  const other = (await request('chen', plan)).find(
+    (r) => r.day === board.day && r.start_hour === 12,
+  )
+  assert.equal(other.status, 'insufficient')
+  assert.ok(
+    (await request('new', plan))
+      .filter((s) => s.day === board.day)
+      .every((s) => s.status === 'ineligible'),
+  )
+})
+
 test('拒绝非法日期、逆序、过去、等级不足、维护和重复申请', async () => {
   await request(null, '/board?date=2026-02-30', null, 400)
   await request(null, '/board?date=2000-01-01', null, 400)
@@ -120,14 +149,14 @@ test('候补按序，多段递补，拒绝越权、重复、二次取消', async
   const c = await book('zhou', 2, 8, 11, true)
   const d = await book('zhou', 2, 11, 12, true)
   assert.equal(b.state, 'waiting')
-  await cancel('student', a.id)
+  assert.deepEqual(await cancel('student', a.id), { ok: true, promoted: 2 })
   await cancel('student', a.id, 409)
   assert.deepEqual(await Promise.all([b, c, d].map((x) => state(x.id))), [
     'confirmed',
     'waiting',
     'confirmed',
   ])
-  await cancel('admin', b.id)
+  assert.deepEqual(await cancel('admin', b.id), { ok: true, promoted: 1 })
   const path = '/bookings/' + b.id + '/history'
   await request('zhou', path, null, 404)
   const events = await request('chen', path)
@@ -146,9 +175,9 @@ test('部分释放仍有冲突，退出候补后不递补；状态由视图推�
   const a = await book('chen', 3, 9, 11)
   const b = await book('student', 3, 11, 13)
   const c = await book('zhou', 3, 10, 12, true)
-  await cancel('chen', a.id)
+  assert.deepEqual(await cancel('chen', a.id), { ok: true, promoted: 0 })
   assert.equal(await state(c.id), 'waiting')
-  await cancel('zhou', c.id, 200, 'waiting')
+  assert.deepEqual(await cancel('zhou', c.id, 200, 'waiting'), { ok: true, promoted: 0 })
   await cancel('student', b.id)
   assert.equal(await state(c.id), 'cancelled')
   assert.equal(await state(1), 'completed')
@@ -336,6 +365,7 @@ test('取消事务整体回滚，并发取消时只有一次递补', async () =>
     cancel('student', a.id, 'any'),
   ])
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+  assert.equal(results.find((r) => r.status === 200).promoted, 1)
   assert.deepEqual(await Promise.all([state(a.id), state(b.id), state(c.id)]), [
     'cancelled',
     'confirmed',

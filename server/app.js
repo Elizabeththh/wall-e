@@ -122,11 +122,19 @@ export function createApp(pool) {
        AND equipment_id=ANY($2::int[])`,
       [clock.day, equipment.map((e) => e.id)],
     )
+    for (const slot of slots) if (!slot.mine) delete slot.booking_id
     slots.push(...windows.rows)
+    const { rows: waiting } = await pool.query(
+      `SELECT id AS booking_id,equipment_id,extract(hour FROM starts)::int AS start,
+        extract(hour FROM ends)::int AS end FROM bookings
+        WHERE user_id=$1 AND state='waiting' AND starts>localtimestamp
+          AND starts>=$2::date AND starts<$2::date+1 AND equipment_id=ANY($3::int[])`,
+      [user.id, clock.day, equipment.map((e) => e.id)],
+    )
     const departments = user.admin
       ? (await pool.query('SELECT id,name FROM departments ORDER BY id')).rows
       : undefined
-    res.json({ ...clock, user, day_level, equipment, slots, departments })
+    res.json({ ...clock, user, day_level, equipment, slots, waiting, departments })
   })
   api.use((req, res, next) => {
     if (!req.user) fail(401, '请先登录')
@@ -191,6 +199,22 @@ export function createApp(pool) {
       ])
     }
     res.json({ favorite })
+  })
+  api.get('/planner', async (req, res) => {
+    if (req.user.admin) fail(403, '请使用个人账号查询可约时段')
+    const q = z
+      .strictObject({
+        equipment: id,
+        duration: z.coerce.number().int().min(1).max(14),
+        quantity: z.coerce.number().int().min(1).max(99),
+      })
+      .parse(req.query)
+    const { rows } = await pool.query(
+      'SELECT day::text, start_hour, available, status FROM plan_slots($1,$2,$3,$4) ORDER BY day, start_hour',
+      [req.user.id, q.equipment, q.duration, q.quantity],
+    )
+    if (!rows.length) fail(409, '无法查询，请检查仪器开放状态、权限或台数')
+    res.json(rows)
   })
   api.get('/suggestions', async (req, res) => {
     const q = z
@@ -280,12 +304,14 @@ export function createApp(pool) {
     const { expectedState } = z
       .strictObject({ expectedState: z.enum(['waiting', 'confirmed']) })
       .parse(req.body)
-    await req.write('CALL cancel_booking($1,$2,$3)', [
-      req.user.id,
-      id.parse(req.params.id),
-      expectedState,
-    ])
-    res.json({ ok: true })
+    const bid = id.parse(req.params.id)
+    const promoted = await req.transact(async (client) => {
+      await client.query('CALL cancel_booking($1,$2,$3)', [req.user.id, bid, expectedState])
+      if (expectedState === 'waiting') return 0
+      const { rows } = await client.query('SELECT promoted FROM current_promotions')
+      return rows[0].promoted
+    })
+    res.json({ ok: true, promoted })
   })
   api.post('/applications', async (req, res) => {
     const a = z.object({ level, proof: field(300), equipment: id.nullish() }).parse(req.body)

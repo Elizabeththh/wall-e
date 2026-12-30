@@ -98,6 +98,88 @@ test('多重范围求整段空档，拒绝拼机，排除本人重叠与额度�
   assert.equal((await suggest(2))[0].start_hour, 10)
 })
 
+test('跨日计划逐格对照原始预约和维护，覆盖十四种时长、跨机与配额边界', async (t) => {
+  const pool = await fixture(t)
+  const q = async (sql, params) => (await pool.query(sql, params)).rows
+  await q(`INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+    SELECT 4,u,current_date+12+make_time(h,0,0),current_date+12+make_time(h+1,0,0),'校准',5
+    FROM (VALUES(1,8),(2,9)) s(u,h)`)
+  await q(
+    `SELECT id FROM reserve(1,4,current_date+11+time '12:00',current_date+11+time '14:00','实验',false)`,
+  )
+  await q('CALL set_quota(4,1,current_date+10,4)')
+  await q('UPDATE applications SET valid_until=current_date+12 WHERE user_id=1')
+  // Independent oracle: no unit_calendar, range arithmetic or availability functions.
+  const spans = await q(`SELECT unit,starts::date-current_date AS d,
+    extract(hour FROM starts)::int AS a,extract(hour FROM ends)::int AS z, mine FROM (
+      SELECT bu.unit,b.starts,b.ends,b.user_id=1 AS mine FROM booking_units bu
+      JOIN bookings b ON b.id=bu.booking_id WHERE b.equipment_id=4 AND b.state='confirmed'
+      UNION ALL SELECT unit,starts,ends,false FROM maintenance_windows WHERE equipment_id=4
+    ) s`)
+  let checked = 0
+  for (let duration = 1; duration <= 14; duration++) {
+    const slots = await q(
+      `SELECT day-current_date AS d, start_hour AS h, available,status,
+      extract(hour from localtimestamp)::int AS now_hour FROM plan_slots(1,4,$1,2)`,
+      [duration],
+    )
+    assert.equal(slots.length, (15 - duration) * 14)
+    const byTime = new Map(slots.map((s) => [s.d * 24 + s.h, s]))
+    for (let d = 0; d < 14; d++) {
+      for (let h = 8; h <= 22 - duration; h++) {
+        const row = byTime.get(d * 24 + h)
+        const hits = spans.filter((s) => s.d === d && s.a < h + duration && s.z > h)
+        const free = 3 - new Set(hits.map((s) => s.unit)).size
+        assert.equal(row.available, free)
+        const expected =
+          d === 0 && h <= row.now_hour
+            ? 'past'
+            : d === 13
+              ? 'ineligible'
+              : hits.some((s) => s.mine)
+                ? 'mine'
+                : d === 10 && duration * 2 > 4
+                  ? 'quota'
+                  : free < 2
+                    ? 'insufficient'
+                    : 'open'
+        assert.equal(row.status, expected, `day +${d} at ${h}, duration ${duration}`)
+        checked++
+      }
+    }
+  }
+  assert.equal(checked, 1470)
+  t.diagnostic(`14 天 × 105 个区间，逐格核对 ${checked} 个空闲台数和准入结果`)
+})
+
+test('递补回执只计当前事务，校验两万条历史事件下的查询计划', async (t) => {
+  const pool = await fixture(t)
+  // Keep synthetic rows in this test's private schema, outside the transaction under test.
+  await pool.query(`INSERT INTO audit_log(entity,object_id,operation,before_data,after_data)
+    SELECT 'bookings', n, 'UPDATE', '{"state":"waiting"}'::jsonb,
+      jsonb_build_object('state', CASE WHEN n%10=0 THEN 'confirmed' ELSE 'cancelled' END)
+    FROM generate_series(1,20000) n`)
+  await pool.query('ANALYZE audit_log')
+  await transaction(pool, async (client) => {
+    const read = async () =>
+      (await client.query('SELECT promoted FROM current_promotions')).rows[0].promoted
+    assert.equal(await read(), 0)
+    await client.query('SAVEPOINT before_release')
+    const {
+      rows: [{ id }],
+    } = await client.query(`SELECT id FROM bookings WHERE equipment_id=2 AND user_id=1
+      AND starts=current_date+1+time '12:00' AND state='confirmed'`)
+    await client.query("CALL cancel_booking(1,$1,'confirmed')", [id])
+    assert.equal(await read(), 1)
+    const plan = await client.query(
+      'EXPLAIN (ANALYZE, BUFFERS) SELECT promoted FROM current_promotions',
+    )
+    t.diagnostic(plan.rows.map((row) => row['QUERY PLAN']).join('\n'))
+    await client.query('ROLLBACK TO SAVEPOINT before_release')
+    assert.equal(await read(), 0)
+  })
+})
+
 test('物化月报按申请院系汇总，刷新前读旧值、刷新后并列排名且不重复', async (t) => {
   const pool = await fixture(t)
   const read = async () =>

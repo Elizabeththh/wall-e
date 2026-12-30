@@ -83,6 +83,7 @@ const days = computed(() => {
       <span class="free-key">{{ board.user.admin ? '空闲' : '可预约' }}</span>
       <span class="full-key">{{ board.user.admin ? '已占用' : '已满可候补' }}</span>
       <span v-if="!board.user.admin" class="mine-key">我的预约</span>
+      <span v-if="!board.user.admin && board.waiting?.length">时钟表示我的候补</span>
       <span class="service-key">维护中</span>
     </div>
   </div>

@@ -62,6 +62,9 @@ export function availability(board, device, start, end) {
   const slots = board.slots.filter(
     (s) => s.equipment_id === device.id && s.start < end && s.end > start,
   )
+  const waiting = board.waiting?.find(
+    (s) => s.equipment_id === device.id && s.start < end && s.end > start,
+  )
   const taken = new Set(slots.map((s) => s.unit))
   const freeUnits = []
   for (let u = 1; u <= device.quantity; u++) {
@@ -71,8 +74,9 @@ export function availability(board, device, start, end) {
     free: freeUnits.length,
     freeUnits,
     maintenance: slots.filter((s) => s.maintenance).length,
-    mine: slots.some((s) => s.mine),
-    bookingId: slots.find((s) => s.mine)?.booking_id,
+    mine: Boolean(waiting) || slots.some((s) => s.mine),
+    waiting: Boolean(waiting),
+    bookingId: waiting?.booking_id ?? slots.find((s) => s.mine)?.booking_id,
     past: board.today === board.day && start <= board.hour,
   }
 }
@@ -82,6 +86,7 @@ export function bookingIssue(board, device, available, start, end, quantity) {
   if (device.state !== 'online') return `该仪器目前处于「${states[device.state]}」状态，暂不可预约`
   if (board.user.admin) return '请使用个人账号预约仪器'
   if (board.day < board.today || available.past) return '所选时段已开始，请选择未来的整点时段'
+  if (available.waiting) return '你在该时段已有候补，可在「我的预约」查看进度或退出候补'
   if (available.mine) return '你在该时段已有该仪器的预约，请调整起止时间'
   if (board.user.blocked) return '账号当前处于停权期，可在「我的预约」中查看违规说明'
   if (device.day_level < device.level)

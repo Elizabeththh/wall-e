@@ -381,6 +381,9 @@ try {
   await click('我的预约')
   await wait('候补中')
   await shoot('bookings-mobile-dark')
+  await click('仪器预约')
+  await click('高效液相色谱仪 10:00 我的候补')
+  await page.locator('article:focus').filter({ hasText: '光谱对照实验' }).waitFor()
   await click('退出候补')
   await submit()
   assert.equal(await page.locator('article .waiting').count(), 0)
@@ -394,8 +397,83 @@ try {
   await click('签到')
   await submit()
   await wait('已签到')
+  // Seed a quota-limited day and a pair of adjacent outages on different machines.
+  await pool.query(`CALL set_quota(4,1,current_date+9,3);
+    INSERT INTO maintenance_windows(equipment_id,unit,starts,ends,reason,created_by)
+    SELECT 4,u,current_date+12+make_time(h,0,0),current_date+12+make_time(h+1,0,0),'校准',5
+    FROM (VALUES (1,9),(2,10)) t(u,h)`)
+  const [{ target: planDay, limited, split }] = (
+    await pool.query(`SELECT (current_date+10)::text target,
+    (current_date+9)::text limited,(current_date+12)::text split`)
+  ).rows
+  await click('仪器预约')
+  await page.locator('.device').filter({ hasText: '紫外可见分光光度计' }).click()
+  await page.getByRole('combobox', { name: '开始时间' }).selectOption('14')
+  await page.getByRole('combobox', { name: '结束时间' }).selectOption('16')
+  await page.getByRole('combobox', { name: '需要台数' }).selectOption('2')
+  await field('实验用途').fill('跨日双机实验')
+  await click('查看 14 天空档')
+  const map = page.locator('.planner')
+  await map.locator('.slot-quota').first().waitFor({ state: 'attached' })
+  assert.equal(await map.locator('.line button').count(), 182)
+  await click('后 7 天')
+  await page.setViewportSize({ width: 320, height: 740 })
+  assert.ok(await map.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await button(limited + ' 09:00 – 11:00 · 院系机时不足，全程空闲 3 台').isDisabled())
+  assert.ok(await button(split + ' 09:00 – 11:00 · 连续空闲台数不足，全程空闲 1 台').isDisabled())
+  await map.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await shoot('planner-mobile')
+  await page.setViewportSize({ width: 1360, height: 940 })
+  await click('切换到浅色模式')
+  await map.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shoot('planner')
+  await map.screenshot({ path: 'test-results/planner-grid.png' })
+  // Another session takes two units after the chart loads.
+  const raced = (
+    await pool.query(`SELECT (current_date+11)::text AS day,id FROM reserve(2,4,
+    current_date+11+time '09:00',current_date+11+time '11:00','并发双机实验',false,2)`)
+  ).rows[0]
+  await click(raced.day + ' 09:00 – 11:00 · 可选，全程空闲 3 台')
+  await button('加入候补（2 台）').waitFor()
+  assert.equal(await field('实验用途').inputValue(), '跨日双机实验')
+  assert.equal((await pool.query("SELECT FROM bookings WHERE purpose='跨日双机实验'")).rowCount, 0)
+  await click('查看 14 天空档')
+  const pick = planDay + ' 09:00 – 11:00 · 可选，全程空闲 3 台'
+  await button(pick).focus()
+  await page.keyboard.press('ArrowDown')
+  assert.match(
+    await page.locator('.planner button:focus').getAttribute('aria-label'),
+    /10:00 – 12:00/,
+  )
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowRight')
+  assert.ok(await page.locator('.planner button:focus').count())
+  await page.keyboard.press('ArrowLeft')
+  assert.ok(await button(pick).evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Enter')
+  await wait('提交预约 · ' + planDay + '（2 小时）')
+  assert.equal(await field('实验用途').inputValue(), '跨日双机实验')
+  assert.equal(await page.getByRole('combobox', { name: '开始时间' }).inputValue(), '9')
+  assert.equal(await page.getByRole('combobox', { name: '结束时间' }).inputValue(), '11')
+  await click('确认预约（2 台）')
+  await page.locator('main[aria-busy="false"]').waitFor()
+  const created = (
+    await pool.query(`SELECT id,starts::date::text AS day,units FROM schedule
+    WHERE purpose='跨日双机实验'`)
+  ).rows
+  assert.equal(created.length, 1)
+  assert.equal(created[0].day, planDay)
+  assert.deepEqual(created[0].units, [1, 2])
+  await pool.query(`SELECT id FROM reserve(2,4,current_date+10+time '09:00',
+    current_date+10+time '11:00','跨日递补',true,2)`)
+  await click('我的预约')
+  await page.locator('article').filter({ hasText: '跨日双机实验' }).getByText('取消预约').click()
+  await submit()
+  await wait('预约已取消，本次有 1 笔候补转正')
   assert.deepEqual(errors, [])
   console.log('桌面与手机预约、取消、资质、违规、设备、候补流程通过')
+  console.log('跨日双机排期、并发抢占后重新核验、四向键盘选时和取消递补回执通过')
 } catch (error) {
   await page.screenshot({ path: 'test-results/failure.png' })
   console.error(errors)

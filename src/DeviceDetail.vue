@@ -1,6 +1,17 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, CalendarSearch, Info, Minus, Check, X, Wrench } from '@lucide/vue'
+import { computed, ref, watch, nextTick } from 'vue'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarSearch,
+  CalendarRange,
+  Info,
+  Minus,
+  Check,
+  X,
+  Wrench,
+} from '@lucide/vue'
+import SlotPlanner from './SlotPlanner.vue'
 import WeekPicker from './WeekPicker.vue'
 import TimeFields from './TimeFields.vue'
 import {
@@ -20,9 +31,11 @@ const props = defineProps({
   busy: Boolean,
   error: String,
 })
-const emit = defineEmits(['back', 'date', 'book', 'records', 'profile'])
+const emit = defineEmits(['back', 'date', 'book', 'records', 'profile', 'plan'])
 
 const panel = ref()
+const planner = ref(false)
+const plannerToggle = ref()
 const start = ref(8)
 const end = ref(9)
 const quantity = ref(1)
@@ -118,7 +131,7 @@ const summary = computed(() => {
   const d = props.device
   if (!d) return { freeHours: 0, totalHours: 0, rate: 0 }
   const totalHours = unitRows.value.reduce(
-    (sum, r) => sum + r.cells.filter((c) => !c.past).length,
+    (sum, r) => sum + r.cells.filter((c) => !c.past && !c.maintenance).length,
     0,
   )
   const freeHours = unitRows.value.reduce((sum, r) => sum + r.freeCount, 0)
@@ -146,8 +159,25 @@ function pickCell(cell) {
   panel.value?.scrollIntoView({ block: 'nearest' })
 }
 
+function usePlan(slot) {
+  if (props.busy || slot.status !== 'open') return
+  const duration = end.value - start.value
+  const qty = quantity.value
+  // Re-read the selected day before offering an actual reservation.
+  emit('plan', slot.day, () => {
+    start.value = slot.start_hour
+    end.value = slot.start_hour + duration
+    quantity.value = qty
+    planner.value = false
+    options.value = null
+    nextTick(() => {
+      plannerToggle.value?.focus({ preventScroll: true })
+      panel.value?.scrollIntoView({ block: 'nearest' })
+    })
+  })
+}
 function submitBooking() {
-  if (reason.value || !purpose.value || finding.value) return
+  if (props.busy || reason.value || !purpose.value || finding.value) return
   emit('book', {
     equipment: props.device.id,
     date: props.board.day,
@@ -182,7 +212,9 @@ function submitBooking() {
     </div>
     <div class="meter-box">
       <small>{{ board.day }} 可约空闲率</small>
-      <strong>{{ device.state === 'online' ? summary.rate + '%' : '—' }}</strong>
+      <strong>{{
+        device.state === 'online' && summary.totalHours ? summary.rate + '%' : '—'
+      }}</strong>
       <div class="meter-track" aria-hidden="true">
         <div
           class="meter-fill"
@@ -252,7 +284,7 @@ function submitBooking() {
     class="booking-panel"
   >
     <h2>提交预约 · {{ board.day }}（{{ end - start }} 小时）</h2>
-    <form @submit.prevent="submitBooking">
+    <form @submit.prevent="submitBooking" :inert="busy && planner">
       <TimeFields
         :device="device"
         v-model:start="start"
@@ -263,12 +295,32 @@ function submitBooking() {
         <button type="button" :disabled="finding" @click="findSlots">
           <CalendarSearch />{{ finding ? '查找中…' : '查找同日其他空档' }}
         </button>
+        <button
+          type="button"
+          class="planner-toggle"
+          :aria-expanded="planner"
+          ref="plannerToggle"
+          @click="planner = !planner"
+          :disabled="busy || finding"
+        >
+          <CalendarRange />{{ planner ? '收起空档图' : '查看 14 天空档' }}
+        </button>
         <button v-for="o in options" type="button" :key="o.start_hour" @click="chooseSlot(o)">
           {{ time(o.start_hour) }} – {{ time(o.end_hour) }} · {{ formatUnits(o.units) }}
         </button>
         <small v-if="options?.length === 0">当日没有满足台数、时长和准入条件的其他空档。</small>
         <small v-if="message">{{ message }}</small>
       </div>
+      <SlotPlanner
+        v-if="planner"
+        :board="board"
+        :device="device"
+        :quantity="quantity"
+        :start="start"
+        :duration="end - start"
+        :busy="busy"
+        @choose="usePlan"
+      />
       <div v-if="reason" class="error">{{ reason }}</div>
       <template v-else>
         <div class="availability-bar" :class="{ warn: !enough }" aria-live="polite">
