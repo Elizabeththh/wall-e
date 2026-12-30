@@ -6,6 +6,30 @@ Vue 3 + Express 5 + PostgreSQL 16。登录后按院系查看仪器与可用台�
 
 ## 本地演示
 
+### Windows 独立演示
+
+安装 Node.js 22.12+ 和含 btree_gist、pgcrypto 的完整 PostgreSQL。用普通用户在项目根目录打开 PowerShell。若 PostgreSQL 命令已在 PATH 中，可跳过 PG_BIN 设置。以下路径对应本次验证环境。
+
+```powershell
+$env:PG_BIN = 'E:\PostgreSQL\bin'
+npm ci
+npm run check:win
+npm run demo:win
+```
+
+打开 http://127.0.0.1:3000 。Ctrl+C 停止网站后，运行 `npm run db:stop:win` 停止项目数据库。再次启动只需设置 PG_BIN 并运行 `npm run demo:win`。演示和检查命令只连接项目独立实例，忽略外部 DATABASE_URL。首次运行在 .local/windows 创建数据库和随机口令，后续保留数据。请勿提交或打包 .local 目录。实例仅监听 127.0.0.1 的 55486 端口，不依赖系统 PostgreSQL 服务。
+
+`check:win` 会初始化演示库、运行接口与数据库测试并核对排期。浏览器回归及性能复测可在该实例启动后另开 PowerShell 运行以下命令。已安装 Google Chrome 时可以设置 BROWSER_CHANNEL，否则按下文安装 Playwright Chromium。
+
+```powershell
+$env:DATABASE_URL = "postgresql://walle:$((Get-Content .local/windows/password -Raw).Trim())@127.0.0.1:55486/postgres"
+$env:BROWSER_CHANNEL = 'chrome'
+npm run test:browser
+npm run bench
+```
+
+### Linux / macOS
+
 使用 Linux 或 macOS 普通用户，安装 Node.js 20.19+（或 22.12+）、npm 和完整的 PostgreSQL 16 服务端，确保 pg_config 可用，并包含 btree_gist、pgcrypto 扩展。Ubuntu 24.04 可安装 postgresql-16 与 postgresql-contrib。进入仓库根目录后运行
 
 ```sh
@@ -62,6 +86,14 @@ npm run demo
 
 整点预约，开放时间为北京时间 08–22 点，含今天共 14 天。只可在开始前取消。同一范围内高级操作证覆盖低级。每个设备独立排期，维护或提高门槛前先处理未结束的有效排期。停权不自动取消既有正式预约。示例排期相对首次建库日期生成，数天后可自行新增。
 
+### 候补进度与取消保护
+
+在「我的预约」或「预约管理」展开[预约历程](docs/figures/waitlist.png)，查看申请、转正、取消及升级快照。候补卡显示全程空闲机号数量和更早提交且时段重叠的候补数。相邻时段互不影响，前方笔数不代表固定名次。限额不足时展示整单所需机时与申请院系余额。只有本人和管理员能查看该单的详细记录。
+
+演示并发时，先用 zhou 打开明天显微镜候补的「退出候补」弹窗，暂不提交。另一个浏览器用 student 取消对应正式预约。回到原弹窗确认退出，系统会提示候补已转正并保留机位。确认放弃机位需重新点击「取消预约」。
+
+升级时先备份并运行 `npm run db:init`，同步更新前后端，刷新旧页面。取消接口 `POST /api/bookings/:id/cancel` 要求 JSON 字段 `expectedState`，退出候补传 `"waiting"`，取消正式预约传 `"confirmed"`。缺失或非法值返回 400，状态变更返回 409。应用调用 [三参数存储过程](sql/waitlist.sql)，原有两参数 SQL 调用仍可用。测试见 [API 并发用例](tests/api.test.js) 和 [Windows 实测记录](docs/evidence/windows.txt)。
+
 ### 分机维护、机时统计与专项证
 
 1. 用 admin 进入「仪器管理」，展开紫外可见分光光度计的[机时统计与维护计划](docs/figures/capacity.png)。选明天的空闲机号安排一小时校准，检查开放机时从 42 降到 41。已预约的机号不能安排重叠维护。开始前撤销维护，系统会立即检查候补。
@@ -102,7 +134,8 @@ psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
   -f sql/integrity.sql -f sql/history.sql -f sql/operations.sql \
   -f sql/attendance.sql -f sql/audit.sql -f sql/calendar.sql \
   -f sql/quota.sql -f sql/access.sql -f sql/suggestions.sql \
-  -f sql/monthly.sql -f sql/archive.sql -f sql/accounting.sql
+  -f sql/monthly.sql -f sql/archive.sql -f sql/accounting.sql \
+  -f sql/avatars.sql -f sql/favorites.sql -f sql/waitlist.sql
 ```
 
 旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。升级前后均保留已有排期。若发现分配不符，升级将回滚，请查询旧版 allocation_errors。若回填日历报 23P01，请核对同组同机号的预约和维护重叠，处理冲突后再升级。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
