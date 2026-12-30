@@ -6,6 +6,9 @@
     "node": ">=20.19"
   },
   "scripts": {
+    "demo:win": "node scripts/windows.js demo",
+    "check:win": "node scripts/windows.js check",
+    "db:stop:win": "node scripts/windows.js stop",
     "db:start": "bash scripts/local-db.sh start",
     "db:stop": "bash scripts/local-db.sh stop",
     "db:init": "node scripts/init.js",

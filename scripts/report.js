@@ -14,7 +14,7 @@ const pages = source.split(/\n---\r?\n/).map((s, i) => {
     )
   return `<section><header>WALL-E　 /　数据库系统实验课程设计<span>${String(i + 1).padStart(2, '0')}</span></header><main>${body}</main></section>`
 })
-const browser = await chromium.launch()
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL })
 try {
   const p = await browser.newPage()
   await p.goto(pathToFileURL('docs/课程设计报告.md').href)
