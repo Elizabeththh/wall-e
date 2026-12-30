@@ -256,7 +256,15 @@ function submit() {
     const data = form.value
     if (modal.value === '编辑头像' && data.values.image === undefined) return
     if (data.path) {
-      await api(data.path, data.values)
+      try {
+        await api(data.path, data.values)
+      } catch (err) {
+        if (data.values.expectedState && err.status === 409) {
+          close()
+          await refresh()
+        }
+        throw err
+      }
       say(modal.value + '成功')
     } else {
       if (reason.value) return

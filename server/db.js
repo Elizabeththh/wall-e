@@ -45,6 +45,7 @@ const migrations = [
   ['accounting_errors', 'accounting'],
   ['user_avatars', 'avatars'],
   ['equipment_favorites', 'favorites'],
+  ['waitlist_progress', 'waitlist'],
 ]
 
 export async function initialize(pool) {

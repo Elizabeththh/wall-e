@@ -44,7 +44,8 @@ const book = (user, equipment, start, end, queue = false, status, quantity) =>
     { equipment, date, start, end, purpose: '样品 A', queue, ...(quantity ? { quantity } : {}) },
     status,
   )
-const cancel = (user, id, status) => request(user, '/bookings/' + id + '/cancel', {}, status)
+const cancel = (user, id, status, expectedState = 'confirmed') =>
+  request(user, '/bookings/' + id + '/cancel', { expectedState }, status)
 const state = async (id) => (await query('SELECT status FROM schedule WHERE id=$1', [id]))[0].status
 
 test('匿名不可查日程，禁止读取个人数据或越权操作', async () => {
@@ -147,7 +148,7 @@ test('部分释放仍有冲突，退出候补后不递补；状态由视图推�
   const c = await book('zhou', 3, 10, 12, true)
   await cancel('chen', a.id)
   assert.equal(await state(c.id), 'waiting')
-  await cancel('zhou', c.id)
+  await cancel('zhou', c.id, 200, 'waiting')
   await cancel('student', b.id)
   assert.equal(await state(c.id), 'cancelled')
   assert.equal(await state(1), 'completed')
@@ -234,6 +235,77 @@ test('多台并发分配、扩容递补、撤权和授权原子生效', async ()
   await update({ departments: [1, 2, 3] })
   await book('phy001', 4, 19, 20)
 })
+test('候补进度只计更早的重叠申请，退出后更新，保持个人记录隔离', async () => {
+  const a = await book('student', 2, 13, 17)
+  const b = await book('chen', 2, 13, 15, true)
+  const c = await book('zhou', 2, 14, 16, true)
+  const d = await book('chen', 2, 16, 17, true)
+  const rows = async (who) => (await request(who, '/records')).bookings
+  const mine = await rows('zhou')
+  assert.ok(!mine.some((r) => r.id === b.id))
+  assert.deepEqual(mine.find((r) => r.id === c.id).waitlist, {
+    earlier: 1,
+    available: 0,
+    eligible: true,
+    remaining: null,
+  })
+  const admin = await rows('admin')
+  assert.equal(admin.find((r) => r.id === a.id).waitlist, null)
+  assert.equal(admin.find((r) => r.id === d.id).waitlist.earlier, 0)
+  await cancel('chen', b.id, 200, 'waiting')
+  assert.equal((await rows('zhou')).find((r) => r.id === c.id).waitlist.earlier, 0)
+  await cancel('student', a.id)
+  assert.equal(await state(c.id), 'confirmed')
+  assert.equal(await state(d.id), 'confirmed')
+})
+
+test('退出候补在递补事务后取得锁，拒绝误取消并保留机号、机时和历史', async () => {
+  const a = await book('student', 3, 15, 17)
+  const b = await book('chen', 3, 15, 17, true)
+  const path = '/bookings/' + b.id
+  await request('chen', path + '/cancel', {}, 400)
+  await cancel('chen', b.id, 400, 'invalid')
+  await cancel('zhou', b.id, 403, 'confirmed')
+  const client = await pool.connect()
+  let pending
+  try {
+    await client.query('BEGIN')
+    await client.query("CALL cancel_booking(1,$1,'confirmed')", [a.id])
+    pending = cancel('chen', b.id, 'any', 'waiting')
+    // Wait for the second connection to block on this transaction, not a fixed delay.
+    const deadline = Date.now() + 5000
+    for (;;) {
+      const { rowCount } = await client.query(
+        'SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))',
+      )
+      if (rowCount) break
+      assert.ok(Date.now() < deadline, '退出请求未等待递补事务')
+      await new Promise((resolve) => setTimeout(resolve, 15))
+    }
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+  const result = await pending
+  assert.equal(result.status, 409)
+  assert.match(result.error, /候补已转正/)
+  const r = (await request('chen', '/records')).bookings.find((r) => r.id === b.id)
+  assert.equal(r.status, 'confirmed')
+  assert.equal(r.waitlist, null)
+  assert.deepEqual(r.units, [1])
+  const history = await request('chen', path + '/history')
+  assert.deepEqual(
+    history.map((e) => e.state),
+    ['waiting', 'confirmed'],
+  )
+  for (const view of ['accounting_errors', 'allocation_errors', 'calendar_errors'])
+    assert.deepEqual(await query('SELECT * FROM ' + view), [])
+  await cancel('chen', b.id)
+})
+
 test('注销后原会话失效', async () => {
   const old = cookies.admin
   await request('admin', '/logout', {})
@@ -440,6 +512,9 @@ test('管理员按组按日设置院系配额，竞争只扣一次，取消与�
   const w = await book('zhou', id, 8, 10, true, 201, 2)
   await cancel('student', other.id)
   assert.equal(await state(w.id), 'waiting')
+  const queued = (await request('zhou', '/records')).bookings.find((r) => r.id === w.id)
+  assert.equal(queued.waitlist.available, 2)
+  assert.equal(queued.waitlist.remaining, 2)
   await set(4)
   assert.equal(await state(w.id), 'confirmed')
   const remaining = async () =>

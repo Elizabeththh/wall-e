@@ -242,8 +242,8 @@ function changeDepartment(event) {
   <div v-else class="hint">
     <strong>{{ row.name }}</strong> · #{{ row.id }}（{{ row.quantity || 1 }} 台{{
       row.units?.length ? ' · ' + formatUnits(row.units) : ''
-    }}）<br />{{ row.day }}　{{ range(row) }} · {{ row.owner }}<br />确认{{
-      type
-    }}？释放的时段会自动分配给排队的候补。
+    }}）<br />{{ row.day }}　{{ range(row) }} · {{ row.owner }}<br />确认{{ type }}？{{
+      type === '退出候补' ? '退出后再次申请需重新排队。' : '释放的时段会自动分配给符合条件的候补。'
+    }}
   </div>
 </template>

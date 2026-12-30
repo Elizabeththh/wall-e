@@ -1,4 +1,5 @@
 <script setup>
+import BookingProgress from './BookingProgress.vue'
 import ProfileCard from './ProfileCard.vue'
 import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
@@ -186,6 +187,8 @@ function action(type, row) {
     编辑仪器: '/admin/equipment/' + id,
   }
   const defaults = {
+    退出候补: { expectedState: 'waiting' },
+    取消预约: { expectedState: 'confirmed' },
     设置机时配额: {
       equipment: id,
       date: shift(props.board.today, 1),
@@ -469,6 +472,7 @@ function unitBadge(r) {
               重新预约
             </button>
           </div>
+          <BookingProgress :key="r.status" :booking="r" />
         </div>
         <div class="record-side">
           <button

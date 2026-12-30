@@ -220,7 +220,9 @@ export function createApp(pool) {
     const { rows: bookings } = await pool.query(
       `SELECT b.id,b.unit,b.units,b.quantity,b.invalid_reason,b.equipment_id,e.name,e.model,e.level,e.room,
      b.starts::date::text AS day,extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
+     to_jsonb(w) - 'booking_id' AS waitlist,
      a.attendance,a.checked_at,b.purpose,b.status,u.name AS owner,u.account FROM schedule b JOIN users u ON u.id=b.user_id
+     LEFT JOIN waitlist_progress w ON w.booking_id=b.id
      LEFT JOIN attendance_records a ON a.booking_id=b.id
      JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
      ORDER BY b.id DESC`,
@@ -275,7 +277,14 @@ export function createApp(pool) {
     res.json({ ok: true })
   })
   api.post('/bookings/:id/cancel', async (req, res) => {
-    await req.write('CALL cancel_booking($1,$2)', [req.user.id, id.parse(req.params.id)])
+    const { expectedState } = z
+      .strictObject({ expectedState: z.enum(['waiting', 'confirmed']) })
+      .parse(req.body)
+    await req.write('CALL cancel_booking($1,$2,$3)', [
+      req.user.id,
+      id.parse(req.params.id),
+      expectedState,
+    ])
     res.json({ ok: true })
   })
   api.post('/applications', async (req, res) => {
