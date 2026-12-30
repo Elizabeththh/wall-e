@@ -105,6 +105,7 @@ export function createApp(pool) {
     user.avatar = avatar
     const { rows: equipment } = await pool.query(
       `SELECT e.*,remaining_hours(e.id,$4,$3::date) AS remaining, certificate_level($1,CASE WHEN e.specialized THEN e.id END,$3::date) AS day_level,
+      EXISTS(SELECT FROM equipment_favorites f WHERE f.user_id=$1 AND f.equipment_id=e.id) AS favorite,
       CASE WHEN $2 THEN ARRAY(SELECT department_id FROM equipment_access WHERE equipment_id=e.id ORDER BY department_id) END AS departments
       FROM equipment e WHERE $2 OR can_access($1,e.id) ORDER BY e.id`,
       [user.id, user.admin, clock.day, user.department_id],
@@ -167,6 +168,29 @@ export function createApp(pool) {
       [req.user.id, jpeg],
     )
     res.json({ avatar: rows[0].revision })
+  })
+  api.post('/favorites', async (req, res) => {
+    const { equipment, favorite } = z
+      .strictObject({ equipment: id, favorite: z.boolean() })
+      .parse(req.body)
+    if (favorite) {
+      const result = await req.write(
+        `WITH allowed AS (
+        SELECT id FROM equipment WHERE id=$2 AND ($3 OR can_access($1,id))
+      ), added AS (
+        INSERT INTO equipment_favorites(user_id,equipment_id)
+        SELECT $1,id FROM allowed ON CONFLICT DO NOTHING
+      ) SELECT id FROM allowed`,
+        [req.user.id, equipment, req.user.admin],
+      )
+      if (!result.rowCount) fail(403, '当前账号无权收藏该仪器')
+    } else {
+      await req.write('DELETE FROM equipment_favorites WHERE user_id=$1 AND equipment_id=$2', [
+        req.user.id,
+        equipment,
+      ])
+    }
+    res.json({ favorite })
   })
   api.get('/suggestions', async (req, res) => {
     const q = z

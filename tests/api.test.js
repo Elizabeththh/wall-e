@@ -492,3 +492,20 @@ test('头像按会话隔离，覆盖写入、审计脱敏与删除', async () =>
     code: '23514',
   })
 })
+
+test('仪器收藏幂等、按账号隔离，不能越过院系准入', async () => {
+  const payload = { equipment: 3, favorite: true }
+  await request(null, '/favorites', payload, 401)
+  await request('new', '/favorites', payload, 403)
+  await request('student', '/favorites', { ...payload, user_id: 2 }, 400)
+  await Promise.all([
+    request('student', '/favorites', payload),
+    request('student', '/favorites', payload),
+  ])
+  const favorites = async (user) =>
+    (await request(user, '/board')).equipment.filter((e) => e.favorite).map((e) => e.id)
+  assert.deepEqual(await favorites('student'), [3])
+  assert.deepEqual(await favorites('admin'), [])
+  await request('student', '/favorites', { ...payload, favorite: false })
+  assert.deepEqual(await favorites('student'), [])
+})

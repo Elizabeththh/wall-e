@@ -235,6 +235,16 @@ async function createBooking(payload) {
     say(`预约成功，已分配 ${unitText}`)
   }
 }
+function toggleFavorite(device) {
+  run(async () => {
+    const { favorite } = await api('/favorites', {
+      equipment: device.id,
+      favorite: !device.favorite,
+    })
+    device.favorite = favorite
+    say(favorite ? '已加入常用仪器' : '已移出常用仪器')
+  })
+}
 function submitFromDetail(payload) {
   run(async () => {
     await createBooking(payload)
@@ -315,6 +325,7 @@ function submit() {
           v-if="page === 'board'"
           :board="board"
           @select="select"
+          @favorite="toggleFavorite"
           @detail="openDetail"
           @date="(day) => run(() => refresh(day))"
           @records="showBooking"

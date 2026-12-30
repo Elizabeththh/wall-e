@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   Search,
+  Star,
   BadgeCheck,
   Minus,
   Check,
@@ -27,13 +28,15 @@ const icons = {
   样品制备: FlaskConical,
 }
 const props = defineProps({ board: Object })
-const emit = defineEmits(['date', 'select', 'detail', 'records'])
+const emit = defineEmits(['date', 'select', 'detail', 'records', 'favorite'])
 const search = ref(''),
   category = ref(''),
+  favorites = ref(false),
   qualified = ref(false)
 function reset() {
   search.value = ''
   category.value = ''
+  favorites.value = false
   qualified.value = false
 }
 function describe(e, h) {
@@ -63,6 +66,7 @@ const devices = computed(() =>
   props.board.equipment
     .filter(
       (e) =>
+        (!favorites.value || e.favorite) &&
         (!qualified.value || e.level <= e.day_level) &&
         (!category.value || e.category === category.value) &&
         [e.name, e.model, e.room]
@@ -102,8 +106,11 @@ const devices = computed(() =>
         <BadgeCheck />符合资质
       </button>
 
+      <button class="qualified favorites" :aria-pressed="favorites" @click="favorites = !favorites">
+        <Star />常用
+      </button>
       <button
-        v-if="devices.length && (search || category || qualified)"
+        v-if="devices.length && (search || category || qualified || favorites)"
         class="square"
         title="清除筛选"
         aria-label="清除筛选"
@@ -122,16 +129,27 @@ const devices = computed(() =>
       </div>
     </div>
     <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
-      <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
-        <span class="device-icon"><component :is="icons[e.category] || FlaskConical" /></span>
-        <span class="device-copy"
-          ><strong>{{ e.name }} <ArrowUpRight /></strong>
-          <span
-            >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
-            {{ e.category }}</span
-          >
-        </span>
-      </button>
+      <div class="device-row">
+        <button
+          class="plain star"
+          :aria-label="(e.favorite ? '取消收藏' : '收藏') + e.name"
+          :title="e.favorite ? '取消收藏' : '加入常用仪器'"
+          :aria-pressed="e.favorite"
+          @click="emit('favorite', e)"
+        >
+          <Star />
+        </button>
+        <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
+          <span class="device-icon"><component :is="icons[e.category] || FlaskConical" /></span>
+          <span class="device-copy"
+            ><strong>{{ e.name }} <ArrowUpRight /></strong>
+            <span
+              >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
+              {{ e.category }}</span
+            >
+          </span>
+        </button>
+      </div>
       <div
         v-if="e.state === 'online'"
         class="rail"
@@ -174,7 +192,11 @@ const devices = computed(() =>
     </div>
     <div v-if="!devices.length" class="empty">
       <template v-if="board.equipment.length"
-        ><SearchX />未找到符合条件的仪器<button @click="reset">清除筛选</button></template
+        ><SearchX />{{
+          favorites && !board.equipment.some((e) => e.favorite)
+            ? '还没有常用仪器，点击仪器旁的星标即可收藏。'
+            : '未找到符合条件的仪器'
+        }}<button @click="reset">清除筛选</button></template
       >
       <template v-else>所在院系暂未开放可预约仪器，请联系管理员配置权限。</template>
     </div>
@@ -187,3 +209,55 @@ const devices = computed(() =>
     </p>
   </section>
 </template>
+
+<style scoped>
+.device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 8px;
+}
+.device-row .device {
+  order: -1;
+  min-width: 0;
+  padding-right: 0;
+}
+.star {
+  flex: none;
+  padding: 0;
+  width: 34px;
+  min-height: 38px;
+  color: var(--ink-subtle);
+}
+.star[aria-pressed='true'],
+.star:hover {
+  color: var(--focus);
+}
+.star[aria-pressed='true'] svg,
+.favorites[aria-pressed='true'] svg {
+  fill: var(--brand-accent);
+}
+@media (max-width: 1100px) {
+  .device-row {
+    padding-right: 2px;
+  }
+  .device-copy strong svg {
+    display: none;
+  }
+}
+@media (max-width: 880px) {
+  .star {
+    width: 42px;
+    min-height: 42px;
+  }
+}
+@media (max-width: 720px) {
+  .filters .qualified {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .filters select {
+    min-width: 106px;
+  }
+}
+</style>
