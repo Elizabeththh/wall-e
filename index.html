@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <script>
+      const root = document.documentElement
+      let saved
+      try {
+        saved = localStorage.getItem('walle.theme')
+      } catch {}
+      if (saved === 'light' || saved === 'dark') {
+        root.dataset.theme = saved
+        root.setAttribute('data-theme-manual', '')
+      } else {
+        root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+    </script>
     <title>WALL-E · 精密仪器预约系统</title>
     <link rel="icon" href="/mark.svg" />
   </head>

@@ -12,6 +12,7 @@ import {
   Users,
   BadgeCheck,
 } from '@lucide/vue'
+import ThemeToggle from './ThemeToggle.vue'
 import Brand from './Brand.vue'
 import Login from './Login.vue'
 import TimeFields from './TimeFields.vue'
@@ -276,6 +277,7 @@ function submit() {
         </button>
       </nav>
       <div class="account inline">
+        <ThemeToggle />
         <button
           class="plain"
           aria-label="个人资料"

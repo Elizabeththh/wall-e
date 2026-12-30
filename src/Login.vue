@@ -14,6 +14,7 @@ import {
   ArrowBigUp,
   Info,
 } from '@lucide/vue'
+import ThemeToggle from './ThemeToggle.vue'
 import Brand from './Brand.vue'
 defineProps({ busy: Boolean, error: String })
 const emit = defineEmits(['login'])
@@ -52,9 +53,11 @@ function detectCaps(event) {
       </div>
     </div>
     <div class="login-side">
-      <button class="plain help" type="button" @click="help.showModal()">
-        <CircleHelp />登录帮助
-      </button>
+      <div class="login-tools">
+        <ThemeToggle /><button class="plain help" type="button" @click="help.showModal()">
+          <CircleHelp />登录帮助
+        </button>
+      </div>
       <form @submit.prevent="login">
         <div class="welcome">
           <h2>欢迎回来</h2>
@@ -135,7 +138,7 @@ function detectCaps(event) {
 </template>
 <style scoped>
 .login {
-  background: #fff;
+  background: var(--bg);
   display: grid;
   grid-template-columns: 52% 1fr;
   min-height: 100dvh;
@@ -276,7 +279,7 @@ h1 {
 }
 .login-options .check {
   font-weight: 450;
-  color: #494e5b;
+  color: var(--ink-muted);
 }
 .login-submit {
   height: 52px;
@@ -287,7 +290,9 @@ h1 {
   text-align: center;
   font-size: 14px;
 }
-.help {
+.login-tools {
+  display: flex;
+  align-items: center;
   position: absolute;
   top: 15px;
   right: 16px;
@@ -382,10 +387,12 @@ h1 {
   .password {
     margin-top: -10px;
   }
-  .login-side .help {
+  .login-tools {
     right: 16px;
     top: 32px;
     z-index: 1;
+  }
+  .login-side .help {
     font-size: 13px;
   }
   .login-foot {

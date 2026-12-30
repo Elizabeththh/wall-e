@@ -5,6 +5,7 @@
   font-display: swap;
 }
 :root {
+  color-scheme: light;
   --bg: white;
   --surface: #f6f7fa;
   --surface-muted: #eef1f5;
@@ -15,6 +16,7 @@
   --rule: 1px solid var(--line);
   --rule-strong: #cfd4de;
   --brand: #242a3c;
+  --inverse: #242a3c;
   --brand-soft: #eef1ff;
   --brand-border: #d9dff9;
   --brand-accent: #ffbf32;
@@ -109,7 +111,7 @@ select {
   font: inherit;
   color: inherit;
   border: 1px solid var(--rule-strong);
-  background: white;
+  background: var(--bg);
   border-radius: 10px;
   min-height: 42px;
   transition:
@@ -133,7 +135,7 @@ button {
   line-height: 1.4;
 }
 button:enabled:hover {
-  background: #f6f7fa;
+  background: var(--surface);
   border-color: #abb3c2;
 }
 button.primary {
@@ -184,7 +186,7 @@ legend {
   font-size: 13px;
   font-weight: 600;
   gap: 7px;
-  color: #3e4657;
+  color: var(--ink);
 }
 input,
 select,
@@ -251,7 +253,7 @@ select {
   appearance: none;
   max-width: 100%;
   padding-right: 38px;
-  background: white
+  background: var(--bg)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23555f73' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     no-repeat right 12px center;
 }
@@ -270,7 +272,7 @@ select {
     content: '';
     width: 7px;
     height: 7px;
-    border: solid #626c7e;
+    border: solid var(--ink-subtle);
     border-width: 0 1.6px 1.6px 0;
     transform: translateY(-2px) rotate(45deg);
     margin-inline: auto 3px;
@@ -280,6 +282,7 @@ select {
     transform: translateY(2px) rotate(225deg);
   }
   select::picker(select) {
+    background: var(--bg);
     margin-block: 5px;
     border: var(--rule);
     padding: 5px;
@@ -321,7 +324,7 @@ select {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 header {
-  background: white;
+  background: var(--bg);
   border-bottom: var(--rule);
   position: sticky;
   top: 0;
@@ -366,7 +369,7 @@ nav button.plain {
 nav button.plain[aria-current],
 nav button.plain[aria-current]:hover,
 .account button[aria-current] {
-  color: #653e00;
+  color: var(--amber-ink);
   background: var(--amber-soft);
 }
 .account {
@@ -382,7 +385,7 @@ nav button.plain[aria-current]:hover,
   height: 36px;
   display: grid;
   place-items: center;
-  background: var(--brand);
+  background: var(--inverse);
   color: #ffcf66;
   font-size: 16px;
   font-weight: 600;
@@ -495,7 +498,7 @@ footer {
 .qualified[aria-pressed='true'] {
   background: var(--amber-soft);
   border-color: #e2ac46;
-  color: #704900;
+  color: var(--amber-ink);
 }
 .calendar,
 .machine-section,
@@ -507,7 +510,7 @@ footer {
   border: var(--rule);
   border-radius: 16px;
   box-shadow: var(--shadow);
-  background: white;
+  background: var(--bg);
 }
 .calendar,
 .machine-section {
@@ -583,7 +586,7 @@ footer {
 }
 .week button[aria-pressed='true'],
 .week button[aria-pressed='true']:enabled:hover {
-  background: var(--brand);
+  background: var(--inverse);
   color: white;
   border-color: transparent;
 }
@@ -674,7 +677,7 @@ button.device:enabled:hover {
 }
 .device:hover strong,
 .device:hover strong svg {
-  color: #966000;
+  color: var(--amber-ink);
 }
 .device-copy > span {
   font-size: 12px;
@@ -967,12 +970,12 @@ button.picked {
   font-size: 12px;
   font-weight: 600;
   padding: 3px;
-  background: #fff9;
+  background: var(--bg);
   color: var(--ink-subtle);
 }
 .level-step.active {
   background: var(--brand-accent);
-  color: var(--ink);
+  color: #242a3c;
 }
 .ledger .legend {
   padding: 18px 22px;
@@ -993,7 +996,7 @@ button.picked {
   border-radius: 9px;
 }
 .tabs button[aria-pressed='true'] {
-  background: white;
+  background: var(--bg);
   box-shadow: 0 1px 4px #0a142520;
   color: var(--ink);
   font-weight: 650;
@@ -1016,10 +1019,10 @@ button.picked {
   overflow-wrap: anywhere;
 }
 .ledger article:hover {
-  background: #fbfcfe;
+  background: var(--surface);
 }
 .ledger article[id]:focus {
-  background: #fff9ea;
+  background: var(--amber-soft);
   outline: 2px solid #e8a424;
   outline-offset: -2px;
 }
@@ -1073,7 +1076,7 @@ button.picked {
   font-size: 14px;
 }
 .activity > details > summary svg {
-  color: #62718c;
+  color: var(--ink-subtle);
 }
 .capacity summary::-webkit-details-marker {
   display: none;
@@ -1100,7 +1103,7 @@ details.capacity[open] > summary:after {
   background: var(--surface);
 }
 .capacity tbody tr:hover {
-  background: #fffbf1;
+  background: var(--amber-soft);
 }
 .dialog-actions {
   display: flex;
@@ -1113,7 +1116,7 @@ details.capacity[open] > summary:after {
   min-width: 100px;
 }
 button.danger {
-  background: var(--red-ink);
+  background: #b32e2a;
   border-color: transparent;
   color: white;
 }
@@ -1216,7 +1219,7 @@ dialog form {
   left: 50%;
   transform: translateX(-50%);
   padding: 12px 20px;
-  background: var(--brand);
+  background: var(--inverse);
   color: #ffffff;
   width: max-content;
   max-width: 90vw;
@@ -1330,7 +1333,7 @@ fieldset,
     opacity: 1;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1190px) {
   .wrap {
     width: 95%;
   }
@@ -1342,7 +1345,7 @@ fieldset,
     font-size: 14px;
   }
 }
-@media (max-width: 940px) {
+@media (max-width: 990px) {
   .top {
     height: auto;
     flex-wrap: wrap;
@@ -1752,4 +1755,109 @@ fieldset,
   .triple label:last-child {
     grid-column: 1/-1;
   }
+}
+
+.theme-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 360px) {
+  .identity {
+    display: none;
+  }
+  .account {
+    gap: 0;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1a202c;
+  --surface: #111620;
+  --surface-muted: #2a3242;
+  --line: #30394a;
+  --rule-strong: #445064;
+  --ink: #f0f3fa;
+  --ink-muted: #c0c9da;
+  --ink-subtle: #a1aec4;
+  --brand: #dbe4ff;
+  --inverse: #343e52;
+  --brand-soft: #293855;
+  --brand-border: #40547b;
+  --amber-soft: #413523;
+  --amber-border: #6c5330;
+  --amber-ink: #ffd275;
+  --green-soft: #154b40;
+  --green-border: #23594c;
+  --green-ink: #8ae5c9;
+  --red-soft: #482930;
+  --red-ink: #ffada6;
+  --red-border: #763e48;
+  --occupied-bg: #384257;
+  --shadow: 0 4px 14px #0002;
+}
+[data-theme='dark'] :focus-visible {
+  outline-color: #89b8ff;
+}
+[data-theme='dark'] .theme-toggle {
+  color: var(--brand-accent);
+}
+[data-theme='dark'] .device-icon,
+[data-theme='dark'] .metric-icon {
+  background: var(--brand-soft);
+  color: #aac3ff;
+}
+[data-theme='dark'] .device-icon[data-category='光谱分析'],
+[data-theme='dark'] .kpi-card:nth-child(2) .metric-icon {
+  background: #372e50;
+  color: #cdbaff;
+}
+[data-theme='dark'] .device-icon[data-category='材料表征'] {
+  background: var(--red-soft);
+  color: var(--red-ink);
+}
+[data-theme='dark'] .device-icon[data-category='样品制备'] {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+[data-theme='dark'] .device-icon[data-category='色谱分析'] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+[data-theme='dark'] button.available {
+  background: var(--green-soft);
+  border-color: var(--green-border);
+}
+[data-theme='dark'] .available + .available {
+  border-left-color: #ffffff18;
+}
+[data-theme='dark'] button.full:where(:not(.mine)) {
+  background: var(--surface-muted);
+  border-color: #343d4e;
+  color: #b4c0d3;
+}
+[data-theme='dark'] button.service:where(:not(.mine)),
+[data-theme='dark'] .closed {
+  background: #4a2e2b;
+  border-color: #70433b;
+  color: #ffb195;
+}
+[data-theme='dark'] button.cell.past {
+  background: #161c26;
+  border-color: #272e3a;
+  color: #8895aa;
+}
+[data-theme='dark'] button.cell:enabled:not(.full, .mine):hover {
+  background: #205748;
+  border-color: #4ec69e;
+}
+[data-theme='dark'] .week button[aria-pressed='true'] {
+  background: #493a21;
+  border-color: #ffc452;
+  color: #ffe2a1;
+}
+[data-theme='dark'] .week button[aria-pressed='true'] strong {
+  color: #ffce62;
+}
+[data-theme='dark'] dialog::backdrop {
+  background: #050711a8;
 }
