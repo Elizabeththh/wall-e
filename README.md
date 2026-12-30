@@ -107,6 +107,16 @@ npm run demo
 - 展开[院系预约与签到及操作审计](docs/figures/activity.png)。近 30 个自然日按用户当前院系统计已开始正式预约的完整计划机时。已签到单数除以已签到和漏签单数之和得到签到率。没有可统计样本时显示「—」。
 - 审计展示最近 50 条关键操作。相同事务编号可串联一次取消和后续递补。应用用事务局部变量标注发起人，直接 SQL 默认无账号。日志仅供业务追溯，数据库所有者仍可改写。接口 `GET /api/admin/audit?before=事件编号` 可向前翻页。
 
+### 14 天空档图与递补回执
+
+1. 使用 student 登录，点开「紫外可见分光光度计」，选择 2 台、连续两小时，再点「查看 14 天空档」。[桌面示例](docs/figures/planner.png)中的每一格对应一个开始时间，数字是能连续使用到结束的机号数。候选时段可能互相重叠，不能把各格相加当成可预约总量。
+2. 可直接点击数字，或选「最早」和下一个能在相同时刻开始的日期。键盘用 Tab 进入空档图，方向键跳至同列或同行的可用时间，Enter 填入。[手机端](docs/figures/planner-mobile.png)按前后七天切换。系统保留台数、时长和用途，重读所选日期的空位。被抢占后仍需本人确认是否候补。
+3. 在仪器预约首页，时钟表示本人正在候补，点击可定位到记录。学生取消正式预约后可见本次实际转正的候补笔数。用 student 取消明天 12–15 点的显微镜预约，新库会提示 1 笔候补转正。其他申请人的信息不会出现在回执中。
+
+**答辩可复现实验**　管理员给一组有三台仪器的设备安排 1 号机 09–10 点、2 号机 10–11 点维护，选择无其他占用的未来日期。学生查询两台连续两小时，09 点会显示「—」，只有 3 号机能全程使用。再选另一天设置院系配额 3 机时，双机两小时会显示「额」。[数据库测试](tests/design.test.js)独立重算 1,470 个区间，并在两万条历史审计上检查递补回执的查询计划。
+
+既有环境先备份并执行 `npm run db:init`。新增 [planner.sql](sql/planner.sql)，接口示例为 `GET /api/planner?equipment=4&duration=2&quantity=2`。使用登录会话的用户和北京时间，返回含今天的 14 天，按日期、开始时间排序。仅个人账号可使用，设备未开放、无院系权限或超过组内总量时统一拒绝。取消接口增加 `promoted` 数量，只有成功提交后才返回。验证记录见 [planner.txt](docs/evidence/planner.txt)。
+
 ### 配额、推荐与月报
 
 1. 管理员进入「仪器管理 → 机时统计与维护计划 → 设置机时配额」。选择仪器组、院系和日期。默认不限，0 表示该院系当天不能新增正式占用。上限不能低于已用量。取消上限请勾选「取消上限」。
@@ -135,7 +145,7 @@ psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f sql/schema.sql -f sql/seed.sql \
   -f sql/attendance.sql -f sql/audit.sql -f sql/calendar.sql \
   -f sql/quota.sql -f sql/access.sql -f sql/suggestions.sql \
   -f sql/monthly.sql -f sql/archive.sql -f sql/accounting.sql \
-  -f sql/avatars.sql -f sql/favorites.sql -f sql/waitlist.sql
+  -f sql/avatars.sql -f sql/favorites.sql -f sql/waitlist.sql -f sql/planner.sql
 ```
 
 旧库请先备份，停掉原网站后运行 `npm run db:init`。程序按已有对象跳过已完成的升级。单机旧库的正式预约按 1 号机迁移。升级前后均保留已有排期。若发现分配不符，升级将回滚，请查询旧版 allocation_errors。若回填日历报 23P01，请核对同组同机号的预约和维护重叠，处理冲突后再升级。已有预约只记录升级时的状态快照。演示账号与设备编号的默认映射见 sql/inventory.sql，自定义旧库请先核对映射，未知账号默认归入待分配院系。
