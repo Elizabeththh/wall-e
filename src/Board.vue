@@ -123,9 +123,7 @@ const devices = computed(() =>
     </div>
     <div v-for="{ e, cells } in devices" :key="e.id" class="gridrow">
       <button class="device" @click="emit('detail', e)" :title="'查看 ' + e.name + ' 排期详情'">
-        <span class="device-icon" :data-category="e.category"
-          ><component :is="icons[e.category] || FlaskConical"
-        /></span>
+        <span class="device-icon"><component :is="icons[e.category] || FlaskConical" /></span>
         <span class="device-copy"
           ><strong>{{ e.name }} <ArrowUpRight /></strong>
           <span

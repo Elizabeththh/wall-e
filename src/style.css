@@ -7,19 +7,21 @@
 :root {
   color-scheme: light;
   --bg: white;
-  --surface: #f6f7fa;
-  --surface-muted: #eef1f5;
-  --ink: #1c2130;
-  --ink-muted: #555f73;
-  --ink-subtle: #687186;
-  --line: #e3e6ec;
+  --surface: #f7f7f5;
+  --surface-muted: #eeeeed;
+  --ink: #232321;
+  --ink-muted: #575852;
+  --ink-subtle: #6c6d66;
+  --line: #e5e5df;
   --rule: 1px solid var(--line);
-  --rule-strong: #cfd4de;
-  --brand: #242a3c;
-  --inverse: #242a3c;
-  --brand-soft: #eef1ff;
-  --brand-border: #d9dff9;
+  --rule-strong: #d1d1c9;
+  --brand: #292923;
+  --inverse: #292923;
+  --brand-soft: #f5f2ea;
+  --brand-border: #e6dfcd;
   --brand-accent: #ffbf32;
+  --on-accent: #29200e;
+  --focus: #a36b00;
   --amber-soft: #fff4d9;
   --amber-ink: #875100;
   --amber-border: #f8dea3;
@@ -141,7 +143,7 @@ button:enabled:hover {
 button.primary {
   background: var(--brand-accent);
   border-color: transparent;
-  color: #231e14;
+  color: var(--on-accent);
   font-weight: 650;
 }
 button.primary:enabled:hover {
@@ -171,7 +173,7 @@ button:enabled:active {
   filter: brightness(0.96);
 }
 :focus-visible {
-  outline: 3px solid #4775d9;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 form,
@@ -245,7 +247,7 @@ input[type='checkbox'] {
   min-height: 0;
   height: 17px;
   width: 17px;
-  accent-color: var(--brand);
+  accent-color: var(--brand-accent);
   cursor: pointer;
   margin: 0;
 }
@@ -366,11 +368,17 @@ nav button.plain {
   color: var(--ink-muted);
   font-size: 15px;
 }
+.week button[aria-pressed='true'],
+.week button[aria-pressed='true']:enabled:hover,
 nav button.plain[aria-current],
 nav button.plain[aria-current]:hover,
 .account button[aria-current] {
-  color: var(--amber-ink);
-  background: var(--amber-soft);
+  color: var(--on-accent);
+  background: var(--brand-accent);
+  border-color: transparent;
+}
+.week button[aria-pressed='true'] strong {
+  color: inherit;
 }
 .account {
   margin-left: auto;
@@ -386,7 +394,7 @@ nav button.plain[aria-current]:hover,
   display: grid;
   place-items: center;
   background: var(--inverse);
-  color: #ffcf66;
+  color: var(--brand-accent);
   font-size: 16px;
   font-weight: 600;
   border-radius: 50%;
@@ -548,7 +556,7 @@ footer {
   background: #72d4b5;
 }
 .keys .full-key:before {
-  background: #cdd3de;
+  background: #cacbc6;
 }
 .keys .mine-key:before {
   background: var(--brand-accent);
@@ -583,15 +591,6 @@ footer {
   font-size: 16px;
   color: var(--ink);
   font-weight: 650;
-}
-.week button[aria-pressed='true'],
-.week button[aria-pressed='true']:enabled:hover {
-  background: var(--inverse);
-  color: white;
-  border-color: transparent;
-}
-.week button[aria-pressed='true'] strong {
-  color: #ffcb59;
 }
 .gridrow {
   display: grid;
@@ -636,29 +635,13 @@ button.device:enabled:hover {
   flex: none;
   width: 40px;
   height: 40px;
-  background: #eaf0ff;
-  color: #476abb;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
   border-radius: 11px;
 }
 .device-icon svg {
   width: 22px;
   height: 22px;
-}
-.device-icon[data-category='光谱分析'] {
-  background: #f0eafd;
-  color: #7853be;
-}
-.device-icon[data-category='材料表征'] {
-  background: #ffefea;
-  color: #aa5337;
-}
-.device-icon[data-category='样品制备'] {
-  background: #e6f6f0;
-  color: #15745c;
-}
-.device-icon[data-category='色谱分析'] {
-  background: #fff3d8;
-  color: #996314;
 }
 .device-copy {
   display: grid;
@@ -671,7 +654,7 @@ button.device:enabled:hover {
 }
 .device-copy strong svg {
   vertical-align: middle;
-  color: #939caf;
+  color: var(--ink-subtle);
   width: 15px;
   height: 15px;
 }
@@ -701,8 +684,8 @@ button.cell {
     margin-inline: 2px;
   }
   button.available {
-    background: #d4f3e8;
-    border-color: #c5ecdf;
+    background: #e0f1e8;
+    border-color: #cce6da;
   }
   .available:has(+ .available) {
     margin-right: 0;
@@ -725,9 +708,9 @@ button.cell {
   }
 }
 button.full {
-  background: #eff1f5;
-  color: #606a7d;
-  border-color: #e7eaf0;
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  border-color: var(--line);
 }
 button.service,
 .closed {
@@ -736,14 +719,14 @@ button.service,
   border: 1px solid #f9dacf;
 }
 button.mine {
-  background: #ffcf5e;
-  color: #593800;
+  background: var(--brand-accent);
+  color: var(--on-accent);
   border-color: #f7ba31;
 }
 button.past {
-  background: #f6f7f9;
-  color: #a0a8b5;
-  border-color: #edf0f4;
+  background: var(--surface);
+  color: var(--ink-subtle);
+  border-color: var(--line);
   opacity: 1;
 }
 .machine-section button.cell:disabled {
@@ -917,25 +900,12 @@ button.picked {
   height: 46px;
   display: grid;
   place-items: center;
-  background: #edf1fe;
-  color: #526eb4;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 .metric-icon svg {
   width: 23px;
   height: 23px;
-}
-.kpi-card:nth-child(2) .metric-icon {
-  color: #8357b2;
-  background: #f2ebfb;
-}
-.kpi-card:nth-child(3) .metric-icon,
-.kpi-card.accent .metric-icon {
-  color: var(--green-ink);
-  background: var(--green-soft);
-}
-.kpi-card.amber .metric-icon {
-  color: var(--amber-ink);
-  background: var(--amber-soft);
 }
 .kpi-card.danger .metric-icon {
   color: var(--red-ink);
@@ -975,7 +945,7 @@ button.picked {
 }
 .level-step.active {
   background: var(--brand-accent);
-  color: #242a3c;
+  color: #292923;
 }
 .ledger .legend {
   padding: 18px 22px;
@@ -1771,57 +1741,33 @@ fieldset,
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #1a202c;
-  --surface: #111620;
-  --surface-muted: #2a3242;
-  --line: #30394a;
-  --rule-strong: #445064;
-  --ink: #f0f3fa;
-  --ink-muted: #c0c9da;
-  --ink-subtle: #a1aec4;
-  --brand: #dbe4ff;
-  --inverse: #343e52;
-  --brand-soft: #293855;
-  --brand-border: #40547b;
+  --focus: #ffcd68;
+  --bg: #212223;
+  --surface: #161718;
+  --surface-muted: #313234;
+  --line: #383a3b;
+  --rule-strong: #535557;
+  --ink: #f6f5f1;
+  --ink-muted: #c7c8c5;
+  --ink-subtle: #abada8;
+  --brand: #eceae4;
+  --inverse: #383936;
+  --brand-soft: #37352e;
+  --brand-border: #504b3b;
   --amber-soft: #413523;
   --amber-border: #6c5330;
   --amber-ink: #ffd275;
-  --green-soft: #154b40;
-  --green-border: #23594c;
+  --green-soft: #20473c;
+  --green-border: #315c4f;
   --green-ink: #8ae5c9;
   --red-soft: #482930;
   --red-ink: #ffada6;
   --red-border: #763e48;
-  --occupied-bg: #384257;
+  --occupied-bg: #404241;
   --shadow: 0 4px 14px #0002;
-}
-[data-theme='dark'] :focus-visible {
-  outline-color: #89b8ff;
 }
 [data-theme='dark'] .theme-toggle {
   color: var(--brand-accent);
-}
-[data-theme='dark'] .device-icon,
-[data-theme='dark'] .metric-icon {
-  background: var(--brand-soft);
-  color: #aac3ff;
-}
-[data-theme='dark'] .device-icon[data-category='光谱分析'],
-[data-theme='dark'] .kpi-card:nth-child(2) .metric-icon {
-  background: #372e50;
-  color: #cdbaff;
-}
-[data-theme='dark'] .device-icon[data-category='材料表征'] {
-  background: var(--red-soft);
-  color: var(--red-ink);
-}
-[data-theme='dark'] .device-icon[data-category='样品制备'] {
-  background: var(--green-soft);
-  color: var(--green-ink);
-}
-[data-theme='dark'] .device-icon[data-category='色谱分析'] {
-  background: var(--amber-soft);
-  color: var(--amber-ink);
 }
 [data-theme='dark'] button.available {
   background: var(--green-soft);
@@ -1832,7 +1778,7 @@ fieldset,
 }
 [data-theme='dark'] button.full:where(:not(.mine)) {
   background: var(--surface-muted);
-  border-color: #343d4e;
+  border-color: #393b3d;
   color: #b4c0d3;
 }
 [data-theme='dark'] button.service:where(:not(.mine)),
@@ -1842,21 +1788,13 @@ fieldset,
   color: #ffb195;
 }
 [data-theme='dark'] button.cell.past {
-  background: #161c26;
-  border-color: #272e3a;
-  color: #8895aa;
+  background: #191a1b;
+  border-color: #303133;
+  color: #90938e;
 }
 [data-theme='dark'] button.cell:enabled:not(.full, .mine):hover {
   background: #205748;
   border-color: #4ec69e;
-}
-[data-theme='dark'] .week button[aria-pressed='true'] {
-  background: #493a21;
-  border-color: #ffc452;
-  color: #ffe2a1;
-}
-[data-theme='dark'] .week button[aria-pressed='true'] strong {
-  color: #ffce62;
 }
 [data-theme='dark'] dialog::backdrop {
   background: #050711a8;
