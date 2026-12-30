@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
+    pull_policy: missing
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-walle}

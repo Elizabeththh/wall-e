@@ -186,4 +186,17 @@ npm run report
 
 中心部署主机的 `/srv/apps/wall-e/` 只需放置 `docker-compose.yml` 和服务器自己的 `.env`，请勿复制本地构建覆盖文件。中心脚本从 `deploy-app` 事件获取完整的 GHCR 镜像名并导出 `IMAGE_TAG`。应用与数据库使用同一个 Compose 默认网络，健康检查访问 `GET /api/board`。部署前请配置数据库口令，并在开放公网前更换演示账号口令。
 
+部署主机上的 Compose 文件独立于仓库。更新时先用 `diff -u /srv/apps/wall-e/docker-compose.yml docker-compose.yml` 核对本机差异，在服务器的 `db` 服务保留 `pull_policy: missing`。这样日常发布会复用已有的 PostgreSQL 镜像，首次部署缺少镜像时仍会拉取。数据库补丁更新需另行安排。用部署账号进入该目录，设置目标 `IMAGE_TAG` 后执行 `docker compose --dry-run pull`，确认已有的数据库镜像显示 Skipped。
+
+若拉取报 `unexpected media type text/html`，先用 `docker image inspect postgres:16-alpine --format '{{json .Descriptor}}'` 核对镜像类型。已有健康数据库时，可在部署目录按运行中的镜像摘要恢复本地标签。以下命令适用于数据库由 Docker Hub 官方 PostgreSQL 镜像启动、且可直连官方仓库的环境。恢复期间不需要停止数据库或删除数据卷。
+
+```sh
+set -e
+digest=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q db)")
+source_image="registry-1.docker.io/library/postgres@$digest"
+docker pull "$source_image"
+docker run --rm --network none --pull never "$source_image" postgres --version
+docker image tag "$source_image" postgres:16-alpine
+```
+
 若日志出现 `app Skipped No image to be pulled`，检查服务器配置中 `app.image` 是否使用了 `IMAGE_TAG`。若应用启动时报 `EAI_AGAIN db`，用 `docker network inspect wall-e_default` 检查应用和数据库是否都接入该网络。修正配置后从中心仓库重新部署，保留 `pgdata` 数据卷。
