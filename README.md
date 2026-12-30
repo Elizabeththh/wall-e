@@ -2,7 +2,7 @@
 
 Vue 3 + Express 5 + PostgreSQL 16。登录后按院系查看仪器与可用台数，支持管理员开户、个人资料、分级资质、预约、候补、取消递补、维护和违规停权。详见[课程报告](docs/课程设计报告.pdf)、[可编辑正文](docs/课程设计报告.md)与[图表](docs/figures)。
 
-界面预览　[登录](docs/figures/login.png) · [仪器排期](docs/figures/schedule.png) · [深色排期](docs/figures/schedule-dark.png) · [快捷预约](docs/figures/booking.png) · [我的预约](docs/figures/bookings.png) · [仪器管理](docs/figures/equipment.png) · [手机排期](docs/figures/mobile.png)
+界面预览　[登录](docs/figures/login.png) · [仪器排期](docs/figures/schedule.png) · [深色排期](docs/figures/schedule-dark.png) · [快捷预约](docs/figures/booking.png) · [我的预约](docs/figures/bookings.png) · [个人资料](docs/figures/profile.png) · [仪器管理](docs/figures/equipment.png) · [手机排期](docs/figures/mobile.png)
 
 ## 本地演示
 
@@ -44,6 +44,9 @@ npm run demo
 首次使用时主题跟随系统。点击登录页「登录帮助」左侧或工作台头像左侧的月亮按钮切换到深色，点击太阳切回浅色。手动选择保存在当前浏览器的本地存储中，同一浏览器上的不同账号共用该设置。
 
 ### 排期和筛选
+
+- 排期顶部每次展示七天。点击日期切换日程，用右侧箭头切换前后七天，点击「今天」回到当天。键盘用户可用 Tab 聚焦当前日期，再用左右方向键选择，按 Enter 确认。
+- 「我的预约」中，日期旁的 14 格时间条从左向右对应 08:00 至 22:00，每格代表一小时。填色区域标示该笔预约的时间范围，实际状态见记录旁的标签。
 
 - 在个人设备上勾选「记住账号」，下次登录会自动填入账号。应用不会把密码写入本地存储。取消勾选再登录即可清除已记住的账号。
 - 用仪器名、型号、房间或类别缩小范围，选择「符合资质」只查看所选日期满足证书要求的仪器。点击仪器名进入详情，返回时保留筛选和滚动位置。管理员点击时段可直接查看各机号排期。
