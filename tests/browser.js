@@ -61,6 +61,12 @@ try {
   await login('student')
   await wait('化学学院')
   await shoot('schedule')
+  const free = page.locator('.calendar .available')
+  assert.ok((await free.count()) > 0)
+  assert.ok(await free.evaluateAll((cells) => cells.every((cell) => !cell.innerText.trim())))
+  await page.locator('.device').first().focus()
+  await page.keyboard.press('Tab')
+  assert.match(await free.first().innerText(), /[0-9]{2}:00/)
   await click('激光共聚焦显微镜 13:00 我的预约')
   const target = page.locator('article:focus')
   await target.waitFor()
@@ -96,7 +102,7 @@ try {
   assert.equal(await field('仪器类别').inputValue(), '光谱分析')
   assert.equal(await button('符合资质').getAttribute('aria-pressed'), 'true')
   await click('清除筛选')
-  await click('紫外可见分光光度计 09:00 剩余 2 台')
+  await click('紫外可见分光光度计 09:00 空闲')
   await wait('全程可用 2 / 3 台')
   const start = page.getByRole('combobox', { name: '开始时间' })
   const end = page.getByRole('combobox', { name: '结束时间' })
@@ -107,22 +113,20 @@ try {
   assert.equal(await end.inputValue(), '22')
   await page.keyboard.press('Escape')
   assert.ok(
-    await button('紫外可见分光光度计 09:00 剩余 2 台').evaluate(
-      (el) => el === document.activeElement,
-    ),
+    await button('紫外可见分光光度计 09:00 空闲').evaluate((el) => el === document.activeElement),
   )
-  const first = button('高效液相色谱仪 08:00 剩余 1 台')
+  const first = button('高效液相色谱仪 08:00 空闲')
   await first.focus()
   await page.keyboard.press('ArrowRight')
   assert.ok(
-    await button('高效液相色谱仪 09:00 剩余 1 台').evaluate((el) => el === document.activeElement),
+    await button('高效液相色谱仪 09:00 空闲').evaluate((el) => el === document.activeElement),
   )
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Enter')
   await field('实验用途').fill('水样有机物检测')
   await shoot('booking')
   await submit('确认预约')
-  await click('高效液相色谱仪 09:00 剩余 1 台')
+  await click('高效液相色谱仪 09:00 空闲')
   await field('实验用途').fill('并发冲突测试')
   await pool.query(
     `SELECT id FROM reserve(2,3,current_date+1+time '09:00',current_date+1+time '10:00','并发占用',false)`,
@@ -153,7 +157,7 @@ try {
   await login('admin')
   await page.setViewportSize({ width: 320, height: 740 })
   assert.ok(await page.locator('nav').evaluate((el) => el.scrollWidth <= el.clientWidth))
-  await click('紫外可见分光光度计 09:00 剩余 2 台')
+  await click('紫外可见分光光度计 09:00 空闲')
   await wait('1 号机')
   assert.equal(await page.locator('dialog[open],.booking-panel').count(), 0)
   await page.setViewportSize({ width: 1360, height: 940 })

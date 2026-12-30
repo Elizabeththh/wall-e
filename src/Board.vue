@@ -43,8 +43,10 @@ function describe(e, h) {
     : stats.mine
       ? '我的预约'
       : stats.free
-        ? '剩余 ' + stats.free + ' 台'
-        : '已满，可候补'
+        ? '空闲'
+        : props.board.user.admin
+          ? '已占用'
+          : '已满，可候补'
   return {
     ...stats,
     h,
@@ -128,7 +130,7 @@ const devices = computed(() =>
           ><strong>{{ e.name }} <ArrowUpRight /></strong>
           <span
             >{{ e.room }} · L{{ e.level }}{{ e.specialized ? ' 专项' : '' }} ·
-            {{ e.quantity }} 台</span
+            {{ e.category }}</span
           >
         </span>
       </button>
@@ -143,7 +145,13 @@ const devices = computed(() =>
           v-for="c in cells"
           :key="c.h"
           class="cell"
-          :class="{ full: !c.free, service: c.maintenance && !c.free, mine: c.mine, past: c.past }"
+          :class="{
+            available: c.free && !c.mine && !c.past,
+            full: !c.free,
+            service: c.maintenance && !c.free,
+            mine: c.mine,
+            past: c.past,
+          }"
           :disabled="c.past"
           :tabindex="c.h === cells.find((item) => !item.past)?.h ? 0 : -1"
           :title="c.label"
@@ -159,10 +167,7 @@ const devices = computed(() =>
           <span class="mobile-time">{{ time(c.h) }}</span>
           <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
             v-else-if="c.maintenance && !c.free"
-          /><Minus v-else-if="!c.free" /> <strong v-else-if="e.quantity > 1">{{ c.free }}</strong><i
-            v-else
-            class="free-dot"
-          />
+          /><Minus v-else-if="!c.free" />
         </button>
       </div>
       <button v-else class="closed" @click="emit('detail', e)">
@@ -176,8 +181,10 @@ const devices = computed(() =>
       <template v-else>所在院系暂未开放可预约仪器，请联系管理员配置权限。</template>
     </div>
     <p v-else class="note">
-      <Info />每格 1 小时，数字表示剩余台数。{{
-        board.user.admin ? '选择仪器查看分机排期。' : '选择时段快捷预约，点击仪器名称查看分机排期。'
+      <Info />每格 1 小时。{{
+        board.user.admin
+          ? '选择仪器查看分机排期。'
+          : '选择时段查看可用台数并预约，点击仪器名称查看分机排期。'
       }}
     </p>
   </section>

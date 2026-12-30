@@ -614,7 +614,6 @@ footer {
 .rail {
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
-  gap: 5px;
   text-align: center;
 }
 button.device {
@@ -694,11 +693,33 @@ button.cell {
   width: 16px;
   height: 16px;
 }
-.free-dot {
-  height: 6px;
-  width: 6px;
-  border-radius: 50%;
-  background: #45ac8c;
+@media (min-width: 881px) {
+  button.cell {
+    margin-inline: 2px;
+  }
+  button.available {
+    background: #d4f3e8;
+    border-color: #c5ecdf;
+  }
+  .available:has(+ .available) {
+    margin-right: 0;
+    border-right: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .available + .available {
+    margin-left: 0;
+    border-left-color: #fff9;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+  button.available:enabled:is(:hover, :focus-visible) .mobile-time {
+    display: block;
+    font-size: 12px;
+  }
+  button.cell:focus-visible {
+    z-index: 1;
+  }
 }
 button.full {
   background: #eff1f5;
@@ -1407,7 +1428,6 @@ fieldset,
     gap: 2px;
   }
   .rail {
-    gap: 3px;
     font-size: 11px;
   }
   .gridrow {

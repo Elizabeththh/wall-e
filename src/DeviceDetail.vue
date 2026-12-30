@@ -219,6 +219,7 @@ function submitBooking() {
             :key="c.h"
             class="cell"
             :class="{
+              available: c.free,
               full: c.taken,
               service: c.maintenance,
               mine: c.mine,
@@ -234,7 +235,7 @@ function submitBooking() {
             <span class="mobile-time">{{ time(c.h) }}</span>
             <X v-if="c.past" /><Check v-else-if="c.mine" /><Wrench
               v-else-if="c.maintenance"
-            /><Minus v-else-if="c.taken" /><i v-else class="free-dot" />
+            /><Minus v-else-if="c.taken" />
           </button>
         </div>
       </div>
