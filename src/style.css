@@ -873,7 +873,35 @@ button.picked {
   gap: 16px;
   margin: 0 0 20px;
 }
+.kpi-card:first-child {
+  color: #fff;
+  border-color: #39362c;
+  background:
+    radial-gradient(ellipse at 115% 122%, #966614, transparent 64%),
+    linear-gradient(115deg, #1e1e20, #34332f);
+}
+.kpi-card:first-child span {
+  color: #ffe2a4;
+}
+.kpi-card:first-child .metric-icon {
+  color: var(--on-accent);
+  background: var(--brand-accent);
+}
+.kpi-card:before {
+  content: '';
+  position: absolute;
+  width: 156px;
+  height: 156px;
+  right: -33px;
+  top: calc(50% - 78px);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #e9ac351f 0 1px, transparent 1px 8px);
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000);
+}
 .kpi-card {
+  position: relative;
+  overflow: hidden;
   padding: 20px 22px;
   display: grid;
   grid-template-columns: 1fr auto;
@@ -890,6 +918,7 @@ button.picked {
   letter-spacing: -0.03em;
 }
 .metric-icon {
+  position: relative;
   grid-column: 2;
   grid-row: 1/3;
   border-radius: 14px;
@@ -957,16 +986,21 @@ button.picked {
   outline: 2px solid #e8a424;
   outline-offset: -2px;
 }
-.ledger article:last-child {
+.ledger.panel article:last-child {
   border-radius: 0 0 16px 16px;
 }
 .time-anchor {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 12px 14px;
-  border-radius: 11px;
-  background: var(--surface);
+  padding: 4px 14px 4px 0;
+  border-right: var(--rule);
+}
+.time-anchor svg {
+  color: var(--amber-ink);
+  width: 21px;
+  height: 21px;
+  margin-bottom: 2px;
 }
 .time-anchor strong {
   font-size: 16px;
@@ -1568,6 +1602,8 @@ fieldset,
     gap: 12px;
   }
   .time-anchor {
+    border-right: 0;
+    border-bottom: var(--rule);
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;

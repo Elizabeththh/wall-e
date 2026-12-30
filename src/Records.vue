@@ -4,6 +4,8 @@ import Activity from './Activity.vue'
 import { computed, ref } from 'vue'
 import {
   Award,
+  MapPin,
+  FlaskConical,
   FileText,
   UserRound,
   CalendarClock,
@@ -33,7 +35,7 @@ import {
   ShieldAlert,
   SearchX,
 } from '@lucide/vue'
-import { shift, range, stamp, states, weekday, formatUnits } from './common'
+import { hours, time, shift, range, stamp, states, weekday, formatUnits } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
 const emit = defineEmits(['open', 'refresh', 'detail'])
 const search = ref(''),
@@ -257,7 +259,7 @@ function unitBadge(r) {
     @edit="emit('open', '编辑头像', { path: '/avatar', values: {} })"
   />
 
-  <section class="panel ledger">
+  <section class="ledger" :class="page === 'bookings' && !cases ? 'tickets' : 'panel'">
     <div class="between legend">
       <div class="inline tabs" v-if="page === 'bookings'">
         <button :aria-pressed="!cases" @click="cases && toggle()"><ListChecks />预约记录</button>
@@ -365,6 +367,7 @@ function unitBadge(r) {
     >
       <template v-if="page === 'users'">
         <div class="time-anchor">
+          <UserRound />
           <strong>{{ r.level ? 'L' + r.level + ' 操作证' : '暂无通用证' }}</strong>
           <small>{{ r.admin ? '系统管理员' : '实验室成员' }}</small>
         </div>
@@ -384,6 +387,7 @@ function unitBadge(r) {
 
       <template v-else-if="cases">
         <div class="time-anchor">
+          <ShieldAlert />
           <strong>预约 #{{ r.booking_id }}</strong>
           <small>{{ stamp(r.issued_at) }}</small>
         </div>
@@ -411,33 +415,46 @@ function unitBadge(r) {
       </template>
 
       <template v-else-if="page === 'bookings'">
-        <div class="time-anchor">
-          <strong>{{ r.day.slice(5).replace('-', '/') }} {{ weekday(r.day) }}</strong>
-          <span>{{ range(r) }}</span>
-          <small>{{ r.end - r.start }} 小时 · #{{ r.id }}</small>
+        <div class="stub" :class="r.status">
+          <time
+            :datetime="r.day"
+            class="date-leaf"
+            :title="r.day"
+            :aria-label="r.day + weekday(r.day)"
+          >
+            <span>{{ Number(r.day.slice(5, 7)) }} 月 · {{ weekday(r.day) }}</span>
+            <strong>{{ r.day.slice(8) }}</strong>
+          </time>
+          <div class="slot">
+            <strong>{{ range(r) }}</strong>
+            <div class="timeline" title="全天开放时间 08:00 – 22:00" aria-hidden="true">
+              <i v-for="h in hours" :key="h" :class="{ reserved: h >= r.start && h < r.end }" />
+            </div>
+            <small
+              >{{ r.end - r.start }} 小时 <span>#{{ r.id }}</span></small
+            >
+          </div>
         </div>
         <div class="record-main">
           <div class="record-head">
             <strong>{{ r.name }}</strong>
-            <span class="pill" :class="r.units?.length || r.unit ? 'units' : 'amber'">{{
-              unitBadge(r)
-            }}</span>
-            <span class="pill">{{ r.room }}</span>
+            <span class="room"><MapPin />{{ r.room }}</span>
           </div>
-          <div class="record-sub">
-            用途：{{ r.purpose }}
-            <template v-if="admin"> · 预约人：{{ r.owner }}（{{ r.account }}）</template>
+          <div class="record-meta">
+            <span><Microscope />{{ unitBadge(r) }}</span>
+            <span><FlaskConical />用途：{{ r.purpose }}</span>
+            <span v-if="admin"><UserRound />{{ r.owner }}（{{ r.account }}）</span>
           </div>
-          <div v-if="r.attendance" class="record-sub">
-            <span class="pill" :class="{ amber: r.attendance === 'missed' }">{{
-              states[r.attendance]
-            }}</span>
-            <template v-if="r.checked_at"> · {{ stamp(r.checked_at) }}</template>
-            <template v-else-if="r.attendance === 'upcoming' || r.attendance === 'open'">
-              · 请在 {{ String(r.start).padStart(2, '0') }}:00 至
-              {{ String(r.start).padStart(2, '0') }}:15 前签到</template
+          <div v-if="r.attendance" class="attendance" :class="r.attendance">
+            <component
+              :is="r.attendance === 'missed' ? TriangleAlert : r.checked_at ? CircleCheck : Clock3"
+            />
+            <b>{{ states[r.attendance] }}</b>
+            <span v-if="r.checked_at">{{ stamp(r.checked_at) }}</span>
+            <span v-else-if="r.attendance === 'upcoming' || r.attendance === 'open'"
+              >{{ time(r.start) }} – {{ String(r.start).padStart(2, '0') }}:15 签到</span
             >
-            <template v-else> · 待人工核实，不自动停权</template>
+            <span v-else>待人工核实，不自动停权</span>
           </div>
           <div v-if="r.status === 'invalid'" class="reason-note">
             <span>{{
@@ -504,8 +521,7 @@ function unitBadge(r) {
           <div class="decision">
             <span class="badge" :class="r.decision || 'waiting'">{{
               states[r.decision] || '待审核'
-            }}</span
-            ><small>申请于 {{ stamp(r.submitted_at) }}</small>
+            }}</span><small>申请于 {{ stamp(r.submitted_at) }}</small>
           </div>
           <button
             v-if="page === 'applications' && admin && !r.decision"
@@ -518,6 +534,7 @@ function unitBadge(r) {
 
       <template v-else>
         <div class="time-anchor">
+          <Microscope />
           <strong>共 {{ r.quantity }} 台</strong>
           <span>L{{ r.level }} {{ r.specialized ? '专项' : '通用' }}资质</span>
           <small>{{ r.category }}</small>
@@ -587,6 +604,232 @@ function unitBadge(r) {
 </template>
 
 <style scoped>
+.tickets .legend {
+  padding: 0;
+  margin: 24px 0 14px;
+}
+.tickets article {
+  margin-top: 12px;
+  grid-template-columns: 239px minmax(0, 1fr) auto;
+  padding: 20px 24px;
+  background: var(--bg);
+  border: var(--rule);
+  border-radius: 16px;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
+  box-shadow: var(--shadow);
+}
+.tickets article:hover {
+  border-color: var(--amber-border);
+  box-shadow: 0 4px 15px #7147000d;
+}
+.tickets article[id]:focus {
+  outline-color: var(--brand-accent);
+  background: var(--bg);
+}
+.stub {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  align-self: stretch;
+  position: relative;
+  border-right: 1px dashed var(--rule-strong);
+}
+.stub:before,
+.stub:after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  background: var(--surface);
+  width: 14px;
+  height: 8px;
+  border: var(--rule);
+}
+.stub:before {
+  top: -21px;
+  border-radius: 0 0 10px 10px;
+  border-top: none;
+}
+.stub:after {
+  bottom: -21px;
+  border-radius: 10px 10px 0 0;
+  border-bottom: none;
+}
+.date-leaf {
+  width: 68px;
+  flex: none;
+  text-align: center;
+  border-radius: 11px;
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 3px 5px #15151509;
+  overflow: hidden;
+}
+.date-leaf span {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--brand-accent);
+  color: var(--on-accent);
+  padding: 4px 0;
+}
+.date-leaf strong {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1.55;
+}
+.slot {
+  width: 126px;
+  display: grid;
+  gap: 8px;
+}
+.slot strong {
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.slot small {
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+}
+.timeline {
+  display: flex;
+  gap: 2px;
+}
+.timeline i {
+  height: 7px;
+  border-radius: 2px;
+  background: var(--line);
+  flex: 1;
+}
+.timeline .reserved {
+  background: var(--brand-accent);
+}
+.stub:is(.completed, .cancelled, .invalid, .expired) .reserved {
+  background: var(--ink-muted);
+}
+.stub.completed .date-leaf span {
+  background: var(--inverse);
+  color: #fff;
+}
+.stub:is(.cancelled, .expired, .invalid) .date-leaf span {
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+}
+.room,
+.attendance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.room {
+  border-left: var(--rule);
+  padding-left: 12px;
+  margin-left: 4px;
+}
+.room svg,
+.attendance svg {
+  width: 15px;
+  height: 15px;
+}
+.attendance {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.attendance.open,
+.attendance.present {
+  color: var(--green-ink);
+}
+.attendance.missed {
+  color: var(--red-ink);
+}
+.attendance.upcoming {
+  color: var(--amber-ink);
+}
+.tickets .badge {
+  border: none;
+  padding: 5px 10px;
+  gap: 6px;
+}
+.tickets .badge:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.tickets .badge.confirmed {
+  color: var(--amber-ink);
+  background: var(--amber-soft);
+}
+@media (max-width: 1060px) {
+  .tickets article {
+    grid-template-columns: 224px minmax(0, 1fr) auto;
+    padding-inline: 16px;
+    gap: 16px;
+  }
+  .stub {
+    gap: 12px;
+  }
+  .tickets .record-side {
+    max-width: 144px;
+  }
+}
+@media (max-width: 880px) {
+  .tickets article {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .tickets .record-side {
+    max-width: none;
+  }
+  .stub {
+    border-right: 0;
+    border-bottom: 1px dashed var(--rule-strong);
+    padding-bottom: 14px;
+    gap: 18px;
+  }
+  .stub:before,
+  .stub:after {
+    top: auto;
+    bottom: -8px;
+    width: 8px;
+    height: 14px;
+    border: var(--rule);
+  }
+  .stub:before {
+    right: auto;
+    left: -17px;
+    border-radius: 0 10px 10px 0;
+    border-left: none;
+  }
+  .stub:after {
+    right: -17px;
+    border-radius: 10px 0 0 10px;
+    border-right: none;
+  }
+  .slot {
+    flex: 1;
+    gap: 5px;
+  }
+  .date-leaf {
+    width: 65px;
+  }
+  .date-leaf strong {
+    font-size: 24px;
+  }
+  .tickets .tabs {
+    background: var(--line);
+  }
+}
+
 .ledger article.certificate {
   grid-template-columns: 58px minmax(0, 1fr) auto;
   gap: 18px;
