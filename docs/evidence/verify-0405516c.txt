@@ -1,0 +1,328 @@
+> db:init
+> node scripts/init.js
+
+已初始化或升级数据库
+
+> db:init
+> node scripts/init.js
+
+已初始化，保留原有数据
+
+> db:check
+> node scripts/catalog.js --check
+
+模型一致 20 张表 28 条外键 20 个视图（含物化视图）
+
+> db:showcase
+> node scripts/showcase.js
+
+① 三台仪器，两笔双机申请，第二笔整单候补
+┌─────────┬────┬─────────────┬───────────────┬──────┬──────────┬─────────────────┐
+│ (index) │ id │ state       │ department_id │ used │ units    │ history         │
+├─────────┼────┼─────────────┼───────────────┼──────┼──────────┼─────────────────┤
+│ 0       │ 75 │ 'confirmed' │ 1             │ 4    │ [ 1, 2 ] │ [ 'confirmed' ] │
+│ 1       │ 76 │ 'waiting'   │ 3             │ null │ []       │ [ 'waiting' ]   │
+└─────────┴────┴─────────────┴───────────────┴──────┴──────────┴─────────────────┘
+② 取消后整单递补，原院系返还四机时，新院系扣减四机时
+┌─────────┬────┬─────────────┬───────────────┬──────┬──────────┬──────────────────────────────┐
+│ (index) │ id │ state       │ department_id │ used │ units    │ history                      │
+├─────────┼────┼─────────────┼───────────────┼──────┼──────────┼──────────────────────────────┤
+│ 0       │ 75 │ 'cancelled' │ 1             │ 0    │ []       │ [ 'confirmed', 'cancelled' ] │
+│ 1       │ 76 │ 'confirmed' │ 3             │ 4    │ [ 1, 2 ] │ [ 'waiting', 'confirmed' ]   │
+└─────────┴────┴─────────────┴───────────────┴──────┴──────────┴──────────────────────────────┘
+③ 回到保存点，分配、状态链、机时恢复，递补回执归零，四项核验无异常
+
+> db:verify
+> node scripts/verify-calendar.js
+
+{"intervals":11760,"wrong_units":0,"allocation_errors":0,"accounting_errors":0,"calendar_errors":0,"history_errors":0}
+
+> test
+> node --test tests/*.test.js
+
+TAP version 13
+# Subtest: 匿名不可查日程，禁止读取个人数据或越权操作
+ok 1 - 匿名不可查日程，禁止读取个人数据或越权操作
+  ---
+  duration_ms: 3238.137874
+  ...
+# Subtest: 跨日查询拒绝越权和非法条件，排除本人候补且不泄露他人预约号
+ok 2 - 跨日查询拒绝越权和非法条件，排除本人候补且不泄露他人预约号
+  ---
+  duration_ms: 1132.546996
+  ...
+# Subtest: 拒绝非法日期、逆序、过去、等级不足、维护和重复申请
+ok 3 - 拒绝非法日期、逆序、过去、等级不足、维护和重复申请
+  ---
+  duration_ms: 144.468018
+  ...
+# Subtest: 审核仅一次有效，低等级证书不能预约高级设备，过期拒绝
+ok 4 - 审核仅一次有效，低等级证书不能预约高级设备，过期拒绝
+  ---
+  duration_ms: 206.441907
+  ...
+# Subtest: 20 个并发请求只有一个占用，边界相接允许，排斥约束可独立防重
+ok 5 - 20 个并发请求只有一个占用，边界相接允许，排斥约束可独立防重
+  ---
+  duration_ms: 356.213208
+  ...
+# Subtest: 候补按序，多段递补，拒绝越权、重复、二次取消
+ok 6 - 候补按序，多段递补，拒绝越权、重复、二次取消
+  ---
+  duration_ms: 272.324998
+  ...
+# Subtest: 部分释放仍有冲突，退出候补后不递补；状态由视图推导
+ok 7 - 部分释放仍有冲突，退出候补后不递补；状态由视图推导
+  ---
+  duration_ms: 168.839888
+  ...
+# Subtest: 违规停权、递补复核和撤销
+ok 8 - 违规停权、递补复核和撤销
+  ---
+  duration_ms: 166.413587
+  ...
+# Subtest: 维护触发器保护排期，新增设备可编辑
+ok 9 - 维护触发器保护排期，新增设备可编辑
+  ---
+  duration_ms: 107.685102
+  ...
+# Subtest: 管理员开户并核发初始资质，院系过滤日程、直接预约和候补
+ok 10 - 管理员开户并核发初始资质，院系过滤日程、直接预约和候补
+  ---
+  duration_ms: 1189.767402
+  ...
+# Subtest: 多台并发分配、扩容递补、撤权和授权原子生效
+ok 11 - 多台并发分配、扩容递补、撤权和授权原子生效
+  ---
+  duration_ms: 356.009043
+  ...
+# Subtest: 候补进度只计更早的重叠申请，退出后更新，保持个人记录隔离
+ok 12 - 候补进度只计更早的重叠申请，退出后更新，保持个人记录隔离
+  ---
+  duration_ms: 415.426715
+  ...
+# Subtest: 退出候补在递补事务后取得锁，拒绝误取消并保留机号、机时和历史
+ok 13 - 退出候补在递补事务后取得锁，拒绝误取消并保留机号、机时和历史
+  ---
+  duration_ms: 252.975265
+  ...
+# Subtest: 注销后原会话失效
+ok 14 - 注销后原会话失效
+  ---
+  duration_ms: 29.828881
+  ...
+# Subtest: 取消事务整体回滚，并发取消时只有一次递补
+ok 15 - 取消事务整体回滚，并发取消时只有一次递补
+  ---
+  duration_ms: 135.9576
+  ...
+# Subtest: API 支持多台原子预约、返回机号数组、候补递补与缩容失效原因
+ok 16 - API 支持多台原子预约、返回机号数组、候补递补与缩容失效原因
+  ---
+  duration_ms: 631.138656
+  ...
+# Subtest: 专项证与通用证分别审核，维护计划按权限展示并统计
+ok 17 - 专项证与通用证分别审核，维护计划按权限展示并统计
+  ---
+  duration_ms: 287.436794
+  ...
+# Subtest: 签到边界、本人权限、并发防重、院系统计与旧单豁免
+ok 18 - 签到边界、本人权限、并发防重、院系统计与旧单豁免
+  ---
+  duration_ms: 162.945324
+  ...
+# Subtest: 审计绑定会话与事务，记录管理员取消和自动递补，回滚不留记录
+ok 19 - 审计绑定会话与事务，记录管理员取消和自动递补，回滚不留记录
+  ---
+  duration_ms: 150.540954
+  ...
+# Subtest: 管理员按组按日设置院系配额，竞争只扣一次，取消与调额释放候补
+ok 20 - 管理员按组按日设置院系配额，竞争只扣一次，取消与调额释放候补
+  ---
+  duration_ms: 537.64275
+  ...
+# Subtest: 头像按会话隔离，覆盖写入、审计脱敏与删除
+ok 21 - 头像按会话隔离，覆盖写入、审计脱敏与删除
+  ---
+  duration_ms: 166.948785
+  ...
+# Subtest: 仪器收藏幂等、按账号隔离，不能越过院系准入
+ok 22 - 仪器收藏幂等、按账号隔离，不能越过院系准入
+  ---
+  duration_ms: 132.104126
+  ...
+# Subtest: 管理预约游标逐页无重漏，跨页筛选保留全局统计并隔离非管理员
+ok 23 - 管理预约游标逐页无重漏，跨页筛选保留全局统计并隔离非管理员
+  ---
+  duration_ms: 216.793615
+  ...
+# Subtest: 可重复读对照实验 · 维护先提交，另一事务保留空位快照
+ok 24 - 可重复读对照实验 · 维护先提交，另一事务保留空位快照
+  ---
+  duration_ms: 2082.95352
+  ...
+# 旧版两个事务均提交，交叠 1 台。
+# 新版第二笔写入返回 23P01，交叠 0 台，日历差异 0 行。
+# Subtest: 可重复读对照实验 · 预约先提交，另一事务保留空位快照
+ok 25 - 可重复读对照实验 · 预约先提交，另一事务保留空位快照
+  ---
+  duration_ms: 1997.984154
+  ...
+# 旧版两个事务均提交，交叠 1 台。
+# 新版第二笔写入返回 23P01，交叠 0 台，日历差异 0 行。
+# Subtest: 全时段独立核验能发现同台数但机号错误的分配
+ok 26 - 全时段独立核验能发现同台数但机号错误的分配
+  ---
+  duration_ms: 11715.032002
+  ...
+# Subtest: 真实只读角色执行无 WHERE 查询，院系行隔离且审计仅能读摘要
+ok 27 - 真实只读角色执行无 WHERE 查询，院系行隔离且审计仅能读摘要
+  ---
+  duration_ms: 1907.971922
+  ...
+# Subtest: 多重范围求整段空档，拒绝拼机，排除本人重叠与额度不足
+ok 28 - 多重范围求整段空档，拒绝拼机，排除本人重叠与额度不足
+  ---
+  duration_ms: 1835.77286
+  ...
+# Subtest: 跨日计划逐格对照原始预约和维护，覆盖十四种时长、跨机与配额边界
+ok 29 - 跨日计划逐格对照原始预约和维护，覆盖十四种时长、跨机与配额边界
+  ---
+  duration_ms: 4687.427403
+  ...
+# 14 天 × 105 个区间，逐格核对 1470 个空闲台数和准入结果
+# Subtest: 递补回执只计当前事务，校验两万条历史事件下的查询计划
+ok 30 - 递补回执只计当前事务，校验两万条历史事件下的查询计划
+  ---
+  duration_ms: 2472.847799
+  ...
+# Aggregate  (cost=4.30..4.31 rows=1 width=4) (actual time=0.024..0.026 rows=1 loops=1)\\n  Buffers: shared hit=3\\n  ->  Index Only Scan using audit_promotions on audit_log  (cost=0.28..4.30 rows=1 width=0) (actual time=0.017..0.019 rows=1 loops=1)\\n        Index Cond: (transaction_id = pg_current_xact_id_if_assigned())\\n        Heap Fetches: 1\\n        Buffers: shared hit=3\\nPlanning Time: 0.220 ms\\nExecution Time: 0.057 ms
+# Subtest: 物化月报按申请院系汇总，刷新前读旧值、刷新后并列排名且不重复
+ok 31 - 物化月报按申请院系汇总，刷新前读旧值、刷新后并列排名且不重复
+  ---
+  duration_ms: 1598.261669
+  ...
+# Subtest: 审计按北京时间月界归档，原子回滚、幂等、全历史可查且单月裁剪
+ok 32 - 审计按北京时间月界归档，原子回滚、幂等、全历史可查且单月裁剪
+  ---
+  duration_ms: 1701.109955
+  ...
+# 3 个月分区，仅扫描 audit_archive_202002
+# Subtest: 机时账目防止直接篡改，调院后取消仍退回原院系
+ok 33 - 机时账目防止直接篡改，调院后取消仍退回原院系
+  ---
+  duration_ms: 1518.613676
+  ...
+# Subtest: 约束延迟到提交，拒绝缺机、候补占机和首机号错误
+ok 34 - 约束延迟到提交，拒绝缺机、候补占机和首机号错误
+  ---
+  duration_ms: 1967.862387
+  ...
+# Subtest: 存量只记快照，取消与递补事件一起回滚，终态不能重开
+ok 35 - 存量只记快照，取消与递补事件一起回滚，终态不能重开
+  ---
+  duration_ms: 1940.462822
+  ...
+# Subtest: 维护与抢约互斥，撤销维护按整单递补，日统计扣减维护机时
+ok 36 - 维护与抢约互斥，撤销维护按整单递补，日统计扣减维护机时
+  ---
+  duration_ms: 1956.460523
+  ...
+# Subtest: 院系按单统计签到、按台累计机时，旧单与取消不进入签到率
+ok 37 - 院系按单统计签到、按台累计机时，旧单与取消不进入签到率
+  ---
+  duration_ms: 1845.195625
+  ...
+# Subtest: 分配只保存联合主码，日历不可直写，移动维护和回滚后可精确重建
+ok 38 - 分配只保存联合主码，日历不可直写，移动维护和回滚后可精确重建
+  ---
+  duration_ms: 1862.130799
+  ...
+# Subtest: 状态事件拒绝直接增删改和清空，升级可定位中间历史损坏
+ok 39 - 状态事件拒绝直接增删改和清空，升级可定位中间历史损坏
+  ---
+  duration_ms: 1781.402995
+  ...
+# Subtest: 旧库升级保留历史，按机号分配，跨段不可拼机，取消可递补
+ok 40 - 旧库升级保留历史，按机号分配，跨段不可拼机，取消可递补
+  ---
+  duration_ms: 2129.190113
+  ...
+# Subtest: 多台原子预约、凑齐递补、整单取消与缩容失效原因
+ok 41 - 多台原子预约、凑齐递补、整单取消与缩容失效原因
+  ---
+  duration_ms: 1988.183326
+  ...
+# Subtest: 双连接争最后两机时，比较先读后写与受约束的原子扣减
+ok 42 - 双连接争最后两机时，比较先读后写与受约束的原子扣减
+  ---
+  duration_ms: 2120.320937
+  ...
+# READ COMMITTED | 先读后写 | 甲复读剩余 0 | 甲 COMMIT | 实用 4/2
+# READ COMMITTED | 原子扣减 | 甲复读剩余 0 | 甲 23514 | 实用 2/2
+# REPEATABLE READ | 先读后写 | 甲复读剩余 2 | 甲 COMMIT | 实用 4/2
+# REPEATABLE READ | 原子扣减 | 甲复读剩余 2 | 甲 40001 | 实用 2/2
+# SERIALIZABLE | 先读后写 | 甲复读剩余 2 | 甲 40001 | 实用 2/2
+# SERIALIZABLE | 原子扣减 | 甲复读剩余 2 | 甲 40001 | 实用 2/2
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16181.782843
+
+> bench
+> node scripts/bench.js
+
+16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+100000 rows, 11 runs after warmup SELECT b.equipment_id,bu.unit,extract(hour from b.starts)::int AS start,
+     extract(hour from b.ends)::int AS end,b.user_id=$2 AS mine,b.id AS booking_id
+     FROM booking_units bu JOIN bookings b ON b.id=bu.booking_id
+     WHERE b.state='confirmed' AND b.starts>=$1::date AND b.starts<$1::date+1
+     AND b.equipment_id=ANY($3::int[]) ORDER BY b.starts,bu.unit
+{"scan":["Sort","Nested Loop","Seq Scan","Index Only Scan"],"indexes":["booking_units_pkey"],"rows":100,"localHits":917,"localReads":0,"timesMs":[9.878,9.895,9.628,9.579,9.537,9.591,9.669,9.549,9.773,9.698,9.724],"medianMs":9.669}
+{"scan":["Incremental Sort","Nested Loop","Index Scan","Index Only Scan"],"indexes":["equipment_day","booking_units_pkey"],"rows":100,"localHits":254,"localReads":0,"timesMs":[0.453,0.48,0.457,0.502,0.462,0.468,0.451,0.448,0.45,0.441,0.448],"medianMs":0.453}
+
+> db:restore-test
+> bash scripts/restore-test.sh .local/backups/20270102-164809-6Sg8lQ/walle.dump
+
+CREATE EXTENSION
+CREATE EXTENSION
+SET
+NOTICE:  归档记录 0，月报行数 8
+DO
+ bookings | attendance | audit_rows | departments | sessions
+----------+------------+------------+-------------+----------
+       74 |          0 |          0 |           5 |        0
+(1 row)
+
+
+> test:browser
+> npm run build && node tests/browser.js
+
+
+> build
+> vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 2247 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                       0.89 kB │ gzip:  0.53 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2   48.37 kB
+dist/assets/index-CiJa2jHT.css                       46.93 kB │ gzip: 11.04 kB
+dist/assets/index-BLvfsecQ.js                       174.98 kB │ gzip: 63.34 kB
+✓ built in 6.72s
+桌面与手机预约、取消、资质、违规、设备、候补流程通过
+跨日双机排期、并发抢占后重新核验、四向键盘选时和取消递补回执通过
+已通过解压复测 0405516ceff5cef94c0f833e83ab11122063fd91
+
+> db:stop
+> bash scripts/local-db.sh stop
+
+waiting for server to shut down..... done
+server stopped
