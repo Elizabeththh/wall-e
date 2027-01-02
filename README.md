@@ -1,6 +1,10 @@
 # WALL-E · 高校实验室精密设备预约系统
 
-Vue 3 + Express 5 + PostgreSQL 16。登录后按院系查看仪器与可用台数，支持管理员开户、个人资料、分级资质、预约、候补、取消递补、维护和违规停权。详见[课程报告](docs/课程设计报告.pdf)、[可编辑正文](docs/课程设计报告.md)与[图表](docs/figures)。
+Vue 3 + Express 5 + PostgreSQL 16。登录后按院系查看仪器与可用台数，支持管理员开户、个人资料、分级资质、预约、候补、取消递补、维护和违规停权。
+
+**当前版本**　[系统架构](docs/database/architecture.svg) · [模块职责](docs/database/modules.svg) · [业务数据流](docs/database/dataflow.svg) · [数据库设计](docs/database/) · [全部关系与约束](docs/database/dictionary.md)
+
+[原报告 PDF](docs/课程设计报告.pdf) 与[原稿](docs/课程设计报告.md)保留阶段性记录，图表和人员信息尚待更新。实际结构请查阅上方当前版本。
 
 界面预览　[登录](docs/figures/login.png) · [仪器排期](docs/figures/schedule.png) · [深色排期](docs/figures/schedule-dark.png) · [快捷预约](docs/figures/booking.png) · [我的预约](docs/figures/bookings.png) · [个人资料](docs/figures/profile.png) · [仪器管理](docs/figures/equipment.png) · [手机排期](docs/figures/mobile.png)
 
