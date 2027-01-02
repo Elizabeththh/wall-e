@@ -228,10 +228,29 @@ npm test
 npm run bench
 npx playwright install chromium
 npm run test:browser
-npm run report
 ```
 
-浏览器测试生成 test-results/ 下的桌面与移动截图。报告使用 docs/figures 下已归档的截图和图表，性能原始数据见 docs/evidence。生成 PDF 需要中文字体（如 Noto Sans CJK SC）。请核对报告中的真实成员信息、分工、实验结果与课程诚信要求。打包时使用「学号姓名+学号姓名_高校实验室精密设备预约系统.zip」，单人保留一组身份信息。
+浏览器测试生成 test-results/ 下的桌面与移动截图。报告使用 docs/figures 下已归档的截图和图表，性能原始数据见 docs/evidence。需要更新 PDF 时另行执行 `npm run report`，需要中文字体（如 Noto Sans CJK SC）。请核对报告中的真实成员信息、分工、实验结果与课程诚信要求。打包时使用「学号姓名+学号姓名_高校实验室精密设备预约系统.zip」，单人保留一组身份信息。
+
+## 打包与解压复测
+
+在已提交的干净 Git 仓库中使用 Node.js、Git 和 Info-ZIP 的 unzip。预览包只用于核验源码，原有报告原样保留，脚本不会自动编写或重新生成报告。
+
+```sh
+npm run package:preview
+npm run package:verify
+```
+
+复测使用 Linux、PostgreSQL 16 开发环境与已安装的 Playwright Chromium。脚本逐字节对比当前提交的 Git 归档，拒绝执行过期或被替换的文件。随后在临时目录解压、重新安装依赖，独立初始化两次，检查结构、演示、数据、接口、执行计划、备份恢复和浏览器流程。结束时关闭临时实例，已有演示库不受影响。
+
+正式打包还需要 pdftotext。先核对报告、图表、实验环境、引用标注和个人贡献，再将 PDF 与对应源码一同提交到本地 Git。打包参数使用真实学号姓名，双人用加号相连。程序按本项目封面格式核验成员和分工栏，只检查格式与占位符，内容仍需本人核实。
+
+```sh
+npm run package:final -- '23001001张三+23001002李四'
+npm run package:verify -- 'release/23001001张三+23001002李四_高校实验室精密设备预约系统.zip'
+```
+
+输出在 release 下，附 SHA-256 校验文件。归档包含已提交源码、SQL、测试、依赖锁文件、项目说明和报告，排除开发过程计划。核实身份、真实分工和选题登记后只提交相应正式包，演示视频或链接如有另附。
 
 ## 代码索引
 
