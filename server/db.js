@@ -47,6 +47,7 @@ const migrations = [
   ['equipment_favorites', 'favorites'],
   ['waitlist_progress', 'waitlist'],
   ['current_promotions', 'planner'],
+  ['history_errors', 'event-integrity'],
 ]
 
 export async function initialize(pool) {

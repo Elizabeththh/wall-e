@@ -196,3 +196,28 @@ test('分配只保存联合主码，日历不可直写，移动维护和回滚�
     3,
   )
 })
+
+test('状态事件拒绝直接增删改和清空，升级可定位中间历史损坏', async (t) => {
+  const pool = await fixture(t)
+  const { id } = (await pool.query(reserve, [1])).rows[0]
+  await pool.query('CALL cancel_booking(1,$1)', [id])
+  for (const sql of [
+    "INSERT INTO booking_events(booking_id,state) VALUES (1,'waiting')",
+    "UPDATE booking_events SET state='waiting'",
+    'DELETE FROM booking_events',
+    'TRUNCATE booking_events',
+  ])
+    await assert.rejects(pool.query(sql), { code: '23514' })
+  assert.equal((await pool.query('SELECT * FROM history_errors')).rowCount, 0)
+  await pool.query(
+    'DROP VIEW history_errors; DROP TRIGGER protect_events ON booking_events; DROP FUNCTION protect_events()',
+  )
+  await pool.query(
+    "UPDATE booking_events SET state='cancelled' WHERE booking_id=$1 AND state='confirmed'",
+    [id],
+  )
+  assert.equal(await initialize(pool), true)
+  assert.deepEqual((await pool.query('SELECT booking_id FROM history_errors')).rows, [
+    { booking_id: id },
+  ])
+})

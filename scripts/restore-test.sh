@@ -28,6 +28,9 @@ BEGIN
   IF EXISTS (SELECT FROM bookings b WHERE b.state IS DISTINCT FROM
       (SELECT e.state FROM booking_events e WHERE e.booking_id=b.id ORDER BY id DESC LIMIT 1))
     THEN RAISE EXCEPTION '预约事件和主单不符'; END IF;
+  IF to_regclass('public.history_errors') IS NOT NULL THEN
+    IF EXISTS (SELECT FROM history_errors) THEN RAISE EXCEPTION '预约事件链异常'; END IF;
+  END IF;
   IF to_regclass('public.accounting_errors') IS NOT NULL THEN
     IF EXISTS (SELECT FROM accounting_errors) THEN RAISE EXCEPTION '配额对账失败'; END IF;
     IF EXISTS (SELECT FROM department_readers) THEN RAISE EXCEPTION '恢复库含有报表授权'; END IF;
