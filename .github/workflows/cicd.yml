@@ -55,6 +55,7 @@ jobs:
 
       # Install shared PostgreSQL extensions before tests create their own schemas.
       - run: npm run db:init
+      - run: npm run db:check
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
