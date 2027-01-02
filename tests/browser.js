@@ -270,6 +270,12 @@ try {
     2,
   )
   await click('预约管理')
+  await wait('已显示 25 条预约')
+  await click('加载更多预约')
+  await wait('已显示 50 条预约')
+  await field('搜索记录').fill('无此仪器名称')
+  await page.locator('.ledger .empty').filter({ hasText: '暂无匹配的记录' }).waitFor()
+  await field('搜索记录').fill('')
   await page.getByText('院系预约与签到 · 近 30 天').click()
   await wait('签到率')
   await page.getByText('操作审计 · 最近 50 条').click()

@@ -241,6 +241,43 @@ export function createApp(pool) {
   })
   api.get('/records', async (req, res) => {
     const uid = req.user.admin ? null : req.user.id
+    const { view, before, status, search } = z
+      .object({
+        view: z.enum(['all', 'applications', 'admin', 'page']).default('all'),
+        before: id.optional(),
+        status: z
+          .enum([
+            '',
+            'confirmed',
+            'waiting',
+            'running',
+            'open',
+            'present',
+            'missed',
+            'completed',
+            'cancelled',
+            'expired',
+            'invalid',
+          ])
+          .default(''),
+        search: z.string().trim().max(200).default(''),
+      })
+      .parse(req.query)
+    const paged = view === 'admin' || view === 'page'
+    if (paged && !req.user.admin) fail(403, '需要管理员权限')
+    let applications
+    if (!paged) {
+      applications = (
+        await pool.query(
+          `SELECT a.*,e.name AS scope_name,a.valid_until::text AS expiry,u.name,u.account,r.name AS reviewer_name
+     FROM applications a LEFT JOIN equipment e ON e.id=a.equipment_id JOIN users u ON u.id=a.user_id LEFT JOIN users r ON r.id=a.reviewer
+     WHERE ($1::int IS NULL OR a.user_id=$1) ORDER BY a.id DESC`,
+          [uid],
+        )
+      ).rows
+      if (view === 'applications') return res.json({ applications })
+    }
+    const pageSize = 25
     const { rows: bookings } = await pool.query(
       `SELECT b.id,b.unit,b.units,b.quantity,b.invalid_reason,b.equipment_id,e.name,e.model,e.level,e.room,
      b.starts::date::text AS day,extract(hour from b.starts)::int AS start,extract(hour from b.ends)::int AS end,
@@ -249,15 +286,15 @@ export function createApp(pool) {
      LEFT JOIN waitlist_progress w ON w.booking_id=b.id
      LEFT JOIN attendance_records a ON a.booking_id=b.id
      JOIN equipment e ON e.id=b.equipment_id WHERE ($1::int IS NULL OR b.user_id=$1)
-     ORDER BY b.id DESC`,
-      [uid],
+       AND ($2::int IS NULL OR b.id < $2)
+       AND ($3::text='' OR b.status=$3 OR a.attendance=$3)
+       AND ($4::text='' OR strpos(lower(concat_ws(' ',e.name,u.name,u.account,b.starts::date,e.model,e.room,b.id)),lower($4))>0)
+     ORDER BY b.id DESC LIMIT $5`,
+      [uid, before, status, search, paged ? pageSize + 1 : null],
     )
-    const { rows: applications } = await pool.query(
-      `SELECT a.*,e.name AS scope_name,a.valid_until::text AS expiry,u.name,u.account,r.name AS reviewer_name
-     FROM applications a LEFT JOIN equipment e ON e.id=a.equipment_id JOIN users u ON u.id=a.user_id LEFT JOIN users r ON r.id=a.reviewer
-     WHERE ($1::int IS NULL OR a.user_id=$1) ORDER BY a.id DESC`,
-      [uid],
-    )
+    const next = paged && bookings.length > pageSize ? bookings[pageSize - 1].id : null
+    if (next) bookings.pop()
+    if (view === 'page') return res.json({ bookings, next })
     const { rows: violations } = await pool.query(
       `SELECT v.*,e.name AS device,u.name,u.account,r.name AS issuer
      FROM violations v JOIN bookings b ON b.id=v.booking_id JOIN users u ON u.id=b.user_id
@@ -265,7 +302,15 @@ export function createApp(pool) {
      WHERE ($1::int IS NULL OR b.user_id=$1) ORDER BY v.id DESC`,
       [uid],
     )
-    res.json({ bookings, applications, violations })
+    if (!paged) return res.json({ bookings, applications, violations })
+    const {
+      rows: [totals],
+    } = await pool.query(`SELECT
+        count(*) FILTER (WHERE status IN ('confirmed','running'))::int AS upcoming,
+        count(*) FILTER (WHERE status='waiting')::int AS waiting,
+        count(*) FILTER (WHERE status='completed')::int AS completed
+      FROM schedule`)
+    res.json({ bookings, next, totals, violations })
   })
   api.get('/bookings/:id/history', async (req, res) => {
     const { rows } = await pool.query(

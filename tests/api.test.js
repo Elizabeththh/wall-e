@@ -614,3 +614,40 @@ test('仪器收藏幂等、按账号隔离，不能越过院系准入', async ()
   await request('student', '/favorites', { ...payload, favorite: false })
   assert.deepEqual(await favorites('student'), [])
 })
+
+test('管理预约游标逐页无重漏，跨页筛选保留全局统计并隔离非管理员', async () => {
+  const first = await request('admin', '/records?view=admin')
+  const all = (await request('admin', '/records')).bookings
+  assert.equal(first.bookings.length, 25)
+  assert.equal(first.totals.completed, all.filter((b) => b.status === 'completed').length)
+  const rows = [...first.bookings]
+  let cursor = first.next
+  while (cursor) {
+    const page = await request('admin', '/records?view=page&before=' + cursor)
+    assert.ok(page.bookings.every((b) => b.id < cursor))
+    rows.push(...page.bookings)
+    cursor = page.next
+  }
+  assert.deepEqual(
+    rows.map((b) => b.id),
+    all.map((b) => b.id),
+  )
+  const last = all.at(-1)
+  const filtered = await request(
+    'admin',
+    '/records?view=page&status=' + last.status + '&search=' + encodeURIComponent(last.account),
+  )
+  assert.deepEqual(
+    filtered.bookings.map((b) => b.id),
+    all
+      .filter((b) => b.status === last.status && b.account === last.account)
+      .slice(0, 25)
+      .map((b) => b.id),
+  )
+  assert.equal((await request('admin', '/records?view=page&search=%25')).bookings.length, 0)
+  await request('new', '/records?view=page', null, 403)
+  await request('admin', '/records?view=page&before=-1', null, 400)
+  assert.deepEqual(Object.keys(await request('admin', '/records?view=applications')), [
+    'applications',
+  ])
+})

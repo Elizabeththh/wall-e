@@ -2,7 +2,7 @@
 import BookingProgress from './BookingProgress.vue'
 import ProfileCard from './ProfileCard.vue'
 import Activity from './Activity.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import {
   Award,
   MapPin,
@@ -36,7 +36,7 @@ import {
   ShieldAlert,
   SearchX,
 } from '@lucide/vue'
-import { hours, time, shift, range, stamp, states, weekday, formatUnits } from './common'
+import { api, hours, time, shift, range, stamp, states, weekday, formatUnits } from './common'
 const props = defineProps({ page: String, board: Object, records: Object, title: String })
 const emit = defineEmits(['open', 'refresh', 'detail'])
 const search = ref(''),
@@ -47,6 +47,55 @@ const department = ref('')
 function grantNames(e) {
   return props.board.departments.filter((d) => e.departments.includes(d.id)).map((d) => d.name)
 }
+
+const paged = computed(() => props.page === 'bookings' && admin.value && !cases.value)
+const bookings = ref([])
+const next = ref(null)
+const loadingPage = ref(false)
+const loadError = ref('')
+let generation = 0
+async function loadBookings() {
+  const request = generation
+  loadingPage.value = true
+  loadError.value = ''
+  const params = new URLSearchParams({
+    view: 'page',
+    search: search.value.trim(),
+    status: status.value,
+  })
+  if (next.value) params.set('before', next.value)
+  try {
+    const data = await api('/records?' + params)
+    if (request !== generation) return
+    bookings.value.push(...data.bookings)
+    next.value = data.next
+  } catch (err) {
+    if (request === generation) loadError.value = err.message
+  } finally {
+    if (request === generation) loadingPage.value = false
+  }
+}
+watch(
+  [paged, search, status, () => props.records],
+  (_, __, cleanup) => {
+    generation++
+    loadingPage.value = false
+    loadError.value = ''
+    if (!paged.value) return
+    if (!search.value.trim() && !status.value) {
+      bookings.value = [...props.records.bookings]
+      next.value = props.records.next
+      return
+    }
+    bookings.value = []
+    next.value = null
+    loadingPage.value = true
+    const timer = setTimeout(loadBookings, search.value.trim() ? 220 : 0)
+    cleanup(() => clearTimeout(timer))
+  },
+  { immediate: true },
+)
+onUnmounted(() => generation++)
 const list = computed(() =>
   props.page === 'profile'
     ? props.records.applications.filter((a) => a.user_id === props.board.user.id)
@@ -57,37 +106,39 @@ const list = computed(() =>
         : props.records[props.page],
 )
 const filtered = computed(() =>
-  list.value.filter(
-    (x) =>
-      (!status.value ||
-        (props.page === 'applications'
-          ? (x.decision || 'pending') === status.value
-          : props.page === 'equipment'
-            ? x.state === status.value
-            : x.status === status.value || x.attendance === status.value)) &&
-      (!department.value ||
-        (props.page === 'equipment'
-          ? x.departments.includes(department.value)
-          : x.department === department.value)) &&
-      [
-        x.name,
-        x.department,
-        x.owner,
-        x.account,
-        x.device,
-        x.day,
-        x.model,
-        x.room,
-        x.id,
-        x.scope_name,
-        x.proof,
-        x.reason,
-        x.booking_id,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.value.trim().toLowerCase()),
-  ),
+  paged.value
+    ? bookings.value
+    : list.value.filter(
+        (x) =>
+          (!status.value ||
+            (props.page === 'applications'
+              ? (x.decision || 'pending') === status.value
+              : props.page === 'equipment'
+                ? x.state === status.value
+                : x.status === status.value || x.attendance === status.value)) &&
+          (!department.value ||
+            (props.page === 'equipment'
+              ? x.departments.includes(department.value)
+              : x.department === department.value)) &&
+          [
+            x.name,
+            x.department,
+            x.owner,
+            x.account,
+            x.device,
+            x.day,
+            x.model,
+            x.room,
+            x.id,
+            x.scope_name,
+            x.proof,
+            x.reason,
+            x.booking_id,
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(search.value.trim().toLowerCase()),
+      ),
 )
 const scopes = computed(() =>
   [
@@ -109,9 +160,12 @@ const kpis = computed(() => {
   if (props.page === 'bookings') {
     const b = props.records.bookings || []
     const v = props.records.violations || []
-    const upcoming = b.filter((x) => ['confirmed', 'running'].includes(x.status)).length
-    const waiting = b.filter((x) => x.status === 'waiting').length
-    const completed = b.filter((x) => x.status === 'completed').length
+    const upcoming =
+      props.records.totals?.upcoming ??
+      b.filter((x) => ['confirmed', 'running'].includes(x.status)).length
+    const waiting = props.records.totals?.waiting ?? b.filter((x) => x.status === 'waiting').length
+    const completed =
+      props.records.totals?.completed ?? b.filter((x) => x.status === 'completed').length
     const activeViolations = v.filter((x) => !x.revoked_at).length
     return [
       { label: '待使用 / 使用中', value: upcoming, tone: 'accent' },
@@ -298,6 +352,7 @@ function unitBadge(r) {
           ><Search /><input
             aria-label="搜索记录"
             v-model="search"
+            :maxlength="paged ? 200 : undefined"
             type="search"
             :placeholder="
               {
@@ -355,7 +410,7 @@ function unitBadge(r) {
       </div>
     </div>
 
-    <div class="empty" v-if="!filtered.length">
+    <div class="empty" v-if="!filtered.length && !loadingPage && !loadError">
       <SearchX />
       {{ page === 'profile' && !list.length ? '还没有提交过资质申请记录。' : '暂无匹配的记录' }}
       <button v-if="search || department || status" @click="clearFilters">清除筛选</button>
@@ -605,6 +660,21 @@ function unitBadge(r) {
         </div>
       </template>
     </article>
+    <div
+      class="record-pages"
+      v-if="paged && (filtered.length || loadingPage || loadError)"
+      aria-live="polite"
+    >
+      <span v-if="loadingPage" role="status">正在读取预约…</span>
+      <template v-else-if="loadError">
+        <span role="alert">{{ loadError }}</span>
+        <button @click="loadBookings">重新加载</button>
+      </template>
+      <template v-else>
+        <small>{{ next ? '已显示' : '共' }} {{ filtered.length }} 条预约</small>
+        <button v-if="next" @click="loadBookings">加载更多预约</button>
+      </template>
+    </div>
   </section>
 </template>
 
@@ -903,5 +973,13 @@ function unitBadge(r) {
   .ribbon {
     font-size: 14px;
   }
+}
+.record-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  flex-wrap: wrap;
 }
 </style>
