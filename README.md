@@ -8,6 +8,8 @@ Vue 3 + Express 5 + PostgreSQL 16。登录后按院系查看仪器与可用台�
 
 界面预览　[登录](docs/figures/login.png) · [仪器排期](docs/figures/schedule.png) · [深色排期](docs/figures/schedule-dark.png) · [快捷预约](docs/figures/booking.png) · [我的预约](docs/figures/bookings.png) · [个人资料](docs/figures/profile.png) · [仪器管理](docs/figures/equipment.png) · [手机排期](docs/figures/mobile.png)
 
+[数据库现场演示](docs/database/demo.md)　数据库启动后可执行 `npm run db:showcase` 在独立模式演示多机候补、取消递补和事务回滚。
+
 ## 本地演示
 
 ### Windows 独立演示
